@@ -4,6 +4,8 @@ A two-button duel around an energy core. Hold to charge, release to push it towa
 
 Loosely inspired by a Siti tale from Vonkoro, Côte d'Ivoire. The world, champions, core and sport are fictional.
 
+Play online: https://noyau-volta.onrender.com
+
 ## Run
 
 ```
@@ -25,6 +27,10 @@ Production build, needed to test offline play: `npm run build` then `npm run pre
 | Right player | K | L |
 
 Keys follow their physical position and can be changed in the settings. On a phone, use the on-screen buttons in landscape.
+
+## Without WebGL
+
+The game switches to a 2D version by itself, even in the middle of a match. Add `?render=2d` to the address to force it.
 
 ## Offline
 

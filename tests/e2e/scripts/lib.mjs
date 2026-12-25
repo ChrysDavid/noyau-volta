@@ -13,6 +13,8 @@ export const KEYS = { charge: ['KeyA', 'KeyK'], parry: ['KeyS', 'KeyL'] }
 
 /** Serveur vite preview lancé comme enfant direct : on n'arrête que celui-là. */
 export async function serve(dir) {
+  // Contrôles lancés ensemble : un seul serveur, démarré à part
+  if (process.env.QA_SHARED) return async () => {}
   if (await fetch(URL_APP).then(() => true, () => false)) throw new Error('Le port 4173 est déjà pris')
   const child = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'preview', '--outDir', dir, '--port', '4173', '--strictPort'], { cwd: ROOT, stdio: 'ignore' })
   for (let i = 0; i < 100; i++) {

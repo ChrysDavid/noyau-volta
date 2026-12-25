@@ -17,6 +17,17 @@ function hasWebGL2(): boolean {
   return gl !== null
 }
 
+/** Réseau instable : quelques essais avant d'abandonner. */
+async function load2D(tries = 5): Promise<typeof import('@/render2d')> {
+  try {
+    return await import('@/render2d')
+  } catch (e) {
+    if (tries <= 1) throw e
+    await new Promise((r) => setTimeout(r, 1000))
+    return load2D(tries - 1)
+  }
+}
+
 export interface ResilientRenderer extends ArenaRenderer {
   readonly mode: '3d' | '2d'
   onMode(cb: (mode: '3d' | '2d') => void): () => void
@@ -72,7 +83,7 @@ export function createGameRenderer(canvas: HTMLCanvasElement): ResilientRenderer
       } catch {
         // Un contexte déjà perdu peut refuser d'être libéré.
       }
-      const { createRenderer2D } = await import('@/render2d')
+      const { createRenderer2D } = await load2D()
       if (disposed) return
       // Un canvas qui a eu un contexte WebGL ne peut plus servir en 2D.
       const flat = canvas.cloneNode(false) as HTMLCanvasElement
