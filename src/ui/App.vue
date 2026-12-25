@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { createGameRenderer, type ResilientRenderer } from '@/app/renderer'
 import type { ArenaId, AudioEngine, GameEvent, GameMode, GameState, PlayerId, PwaService, ScoreEntry, Settings, Store } from '@/contracts'
 import { challenges } from '@/contracts/config'
@@ -26,6 +26,7 @@ import { countEvent, newTally, scoreOf } from './score'
 import ScoresSheet from './ScoresSheet.vue'
 import SettingsSheet from './SettingsSheet.vue'
 import { createShow } from './show'
+import Signal, { type Feed } from './Signal.vue'
 import Steps from './Steps.vue'
 import './theme.css'
 import Title from './Title.vue'
@@ -265,6 +266,7 @@ const booth = createBooth()
 const stand = ref(location.hash === '#stand')
 const back = ref<number | null>(null)
 const show = ref<DemoStage | null>(null)
+const feed = shallowRef<Feed | null>(null)
 const SHOW_AFTER_MS = 15_000
 let stirred = 0
 
@@ -285,12 +287,14 @@ function startShow() {
   if (!renderer || !ready.value || starting.value) return
   show.value = 'charge'
   renderer.setView('match')
-  renderer.setSource(createShow((s) => (show.value = s), stopShow))
+  const source = createShow((s) => (show.value = s), stopShow)
+  feed.value = source.feed
+  renderer.setSource(source)
 }
 function stopShow() {
   stirred = performance.now()
   if (!show.value) return
-  show.value = null
+  show.value = feed.value = null
   renderer?.setSource(null)
   if (screen.value === 'home') renderer?.setView('menu')
 }
@@ -496,6 +500,7 @@ onBeforeUnmount(() => {
           </nav>
         </div>
       </section>
+      <template v-if="feed"><Signal v-for="p in 2" :key="p" :p="(p - 1) as PlayerId" :mine="p === 1" :touch="touch" :feed="feed" bare /></template>
       <div v-if="show" class="show">
         <p class="say display long"><span class="sign" data-move="down"><span class="cap"><Icon :name="show" /></span></span><span :key="show" class="words">{{ x.booth.show[show] }}</span></p>
         <p class="call display">{{ x.booth.call }}</p>

@@ -38,7 +38,7 @@ Freely inspired by a Siti tale from Vonkoro, Côte d'Ivoire (with a fictional wo
 ### JetBrains & Development Workflow
 - **WebStorm 2026.3.2** is installed and activated by Chrys David for running, debugging, and inspecting the repository (`docs/AI_WORKFLOW.md`, `docs/JETBRAINS.md`).
 - Six shared JetBrains run/debug configurations are committed in `.run/`: `1 Jeu (dev)`, `2 Tests unitaires`, `3 Build`, `4 Jeu (production)`, `5 Tests navigateur`, and `Debug du jeu` (configured for live debugging with breakpoints in `src/game/core/index.ts`, `step`).
-- A headless WebStorm inspection workflow (`inspect.bat` with `.idea/inspectionProfiles/Project_Default.xml`) is documented in `docs/JETBRAINS.md`. *Final inspection report output: `TO CONFIRM`.*
+- A full WebStorm inspection of `src` was run on 25 December 2026 (`inspect.bat`, project profile): 133 remarks, reviewed by type, none pointing to a defect in the shipped game (`docs/reports/WEBSTORM-001.md`).
 - **Junie in Air (AI Ultimate subscription):** Independent audit task `JB-001` (auditing `src/storage`, `src/pwa`, and `src/audio` against `src/contracts` and `src/app/session.ts` with failing-first unit tests in `tests/unit/review-services`) was launched by Chrys David. *Final `JB-001` report and findings: `TO CONFIRM`.*
 - **Transparency on other tools used (`docs/AI_WORKFLOW.md`):** Parts of the codebase were also developed using Claude Code 2.1.353 (Claude Opus 5.6) and Antigravity CLI 1.6.4 (Gemini Neon High and Claude Sonnet 5.5 High).
 

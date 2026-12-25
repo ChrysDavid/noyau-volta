@@ -98,7 +98,7 @@ export const fr = {
   memo: {
     parry: 'quand l’anneau te touche, même en pleine charge.',
     feint: (kept: number) => `avec Parer pendant une charge, sans écho en face. Tu gardes ${kept} % si tu recharges vite.`,
-    after: 'Parer pendant une charge fait une feinte. Si un écho arrive, elle pare.',
+    after: 'Pendant une charge, le bouton Parer fait une feinte. Si un écho arrive, il pare.',
   },
   pause: { title: 'Pause', resume: 'Reprendre', restart: 'Recommencer le match', settings: 'Réglages', quit: 'Quitter le match' },
   /** Faits marquants. `alone` : la phrase se lit sans « Manche pour… » au-dessus. */

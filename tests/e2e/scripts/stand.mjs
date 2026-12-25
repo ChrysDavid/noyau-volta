@@ -10,7 +10,7 @@ const context = await browser.newContext({ viewport: { width: 1280, height: 720 
 await seed(context, save({ progress: { cleared: 2 } }))
 const page = await context.newPage()
 watch(page, log)
-const shot = (n) => page.screenshot({ path: join(CAPTURES, `v2-stand-${n}.png`) })
+const shot = (n) => page.screenshot({ path: join(CAPTURES, `v3-stand-${n}.png`) })
 const scores = async () => (await saved(page)).scores.map((s) => `${s.alias || '(sans nom)'}:${s.points}:${s.mode}`)
 const end = page.locator('.layer.end')
 const win = async () => {
@@ -49,8 +49,9 @@ try {
   say('P3 champ au stand :', JSON.stringify(await page.locator('#alias').inputValue()))
   const t3 = Date.now()
   await waitHome(); say('P3 retour seul (panneau ouvert) en', ((Date.now() - t3) / 1000).toFixed(1), 's | panneau', await page.locator('.sheet').count(), '|', await scores())
-  await page.waitForTimeout(17_000)
-  say('Démonstration après 15 s :', await page.locator('.show').count()); await shot('demo')
+  const t0d = Date.now()
+  const shown = await page.locator('.show').waitFor({ timeout: 45_000 }).then(() => true, () => false)
+  say('Démonstration :', shown, 'après', ((Date.now() - t0d) / 1000).toFixed(1), 's'); await shot('demo')
   await page.keyboard.press('ShiftLeft'); await page.waitForTimeout(600)
   say('  une touche l’arrête :', (await page.locator('.show').count()) === 0)
 
@@ -79,6 +80,16 @@ try {
   // Partie abandonnée
   await duelBooth()
   const t4 = Date.now(); await waitHome(); say('Partie abandonnée : retour en', ((Date.now() - t4) / 1000).toFixed(1), 's')
+  // 4 : abandonne en plein match, au milieu d'une charge
+  await duelBooth(); await page.waitForTimeout(3500); await page.keyboard.down('KeyA'); await page.waitForTimeout(600); await page.keyboard.up('KeyA')
+  const t5 = Date.now(); await waitHome(); say('P4 abandon en plein match : retour en', ((Date.now() - t5) / 1000).toFixed(1), 's | restes', await page.evaluate(() => [...document.querySelectorAll('.hud, .word, .layer')].filter((e) => e.checkVisibility() && (!e.matches('.word') || (e.textContent && e.getAnimations().some((a) => a.playState === 'running')))).map((e) => e.className + ' « ' + e.textContent.trim().slice(0, 30) + ' »')))
+  // 5 : ouvre le tutoriel et s'en va
+  await page.getByRole('button', { name: 'Tutoriel', exact: true }).click()
+  await page.locator('.lesson').waitFor({ timeout: 8000 })
+  const t6 = Date.now()
+  await waitHome(); say('P5 abandon pendant le tutoriel : retour en', ((Date.now() - t6) / 1000).toFixed(1), 's | tutoriel restant', await page.locator('.lesson').count())
+  await duelBooth(); await page.waitForTimeout(3500)
+  say('Joueur suivant : manches', await page.locator('.pips i.won').count(), '| chrono', await page.locator('.clock').innerText(), '| tutoriel', await page.locator('.lesson').count())
 } catch (e) { say('PANNE', e.message.split('\n').slice(0, 3).join(' ')); await shot('panne') }
 say(log.length ? [...new Set(log)].slice(0, 8) : 'console sans erreur')
 await browser.close(); await stop()

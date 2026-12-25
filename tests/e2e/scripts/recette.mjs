@@ -1,4 +1,4 @@
-// Recette QA-002 sur build réel : node tests/e2e/scripts/recette.mjs <dist> <3d|2d> [premier,solo,duel]
+// Recette QA-002 et QA-003 sur build réel : node tests/e2e/scripts/recette.mjs <dist> <3d|2d> [premier,solo,duel]
 import { join } from 'node:path'
 import { CAPTURES, URL_APP, duel, fast, launch, quit, ready, save, saved, say, seed, serve, watch } from './lib.mjs'
 
@@ -6,7 +6,7 @@ const [dist, mode = '3d', parts = 'premier,solo,duel'] = process.argv.slice(2)
 const stop = await serve(dist)
 const browser = await launch(mode)
 const log = []
-const shot = (page, n) => page.screenshot({ path: join(CAPTURES, `v2-${mode}-${n}.png`) })
+const shot = (page, n) => page.screenshot({ path: join(CAPTURES, `v3-${mode}-${n}.png`) })
 const sec = (t0) => ((Date.now() - t0) / 1000).toFixed(1) + ' s'
 const flush = (t) => { say(`-- console (${t}) :`, log.length ? [...new Set(log)].slice(0, 8) : 'rien'); log.length = 0 }
 const run = async (name, fn) => { try { await fn() } catch (e) { say(name, 'PANNE', e.message.split('\n').slice(0, 2).join(' ')) } flush(name) }
@@ -14,11 +14,42 @@ const run = async (name, fn) => { try { await fn() } catch (e) { say(name, 'PANN
 async function open(data, k = 1, viewport = { width: 1280, height: 720 }) {
   const context = await browser.newContext({ viewport })
   await seed(context, data)
+  await context.addInitScript(pilot)
   if (k > 1) await fast(context, k)
   const page = await context.newPage()
   watch(page, log)
   await page.goto(URL_APP); await ready(page)
   return { context, page }
+}
+/** Dans la page : note les bandeaux et les signes à chaque image ; frappe la parade au troisième temps si `window.auto` le demande. */
+function pilot() {
+  const w = window, seen = (w.seen = []), last = {}
+  w.auto = {}
+  const tap = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true })); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })), 60) }
+  const note = (k, v) => { if (last[k] !== v) { last[k] = v; if (v) seen.push(k + ' ' + v.replace(/\n+/g, ' / ')) } }
+  const look = () => {
+    const q = (s) => document.querySelector(s)
+    note('centre', q('.centre')?.textContent?.trim())
+    for (const [s, team, code] of [['l', 'earth', 'KeyS'], ['r', 'sea', 'KeyL']]) {
+      const beat = q(`.pad.${s} .parry`)?.dataset.beat
+      if (beat === '3' && last[s + ' beat'] !== '3' && w.auto[s]) { tap(code); w.auto.n = (w.auto.n ?? 0) + 1 }
+      note(s + ' beat', beat)
+      note(s + ' signe', q(`.signal.${team}`)?.dataset.state)
+      note(s + ' verdict', q(`.signal.${team} .verdict`)?.firstChild?.textContent?.trim())
+    }
+    const move = q('.lesson .sign')?.dataset.move
+    if (move === 'tap' && last.tap !== 'tap') tap('KeyS')
+    last.tap = move
+    requestAnimationFrame(look)
+  }
+  addEventListener('DOMContentLoaded', look)
+}
+/** Bandeaux de fin de manche vus et signes affichés. */
+async function report(page, name) {
+  const seen = await page.evaluate(() => window.seen.splice(0))
+  const n = (re) => seen.filter((x) => re.test(x)).length
+  say(name, 'manches :', JSON.stringify([...new Set(seen.filter((x) => /^centre .*(\/|Manche)/.test(x)))]))
+  say(name, `signes G beat3 ${n(/^l beat 3/)} now ${n(/^l signe now/)} | D beat3 ${n(/^r beat 3/)} now ${n(/^r signe now/)} | verdicts`, JSON.stringify([...new Set(seen.filter((x) => / verdict /.test(x)))]))
 }
 const play = (page) => page.locator('.home .main').click()
 const sayText = (page) => page.locator('.lesson .say').innerText().catch(() => '')
@@ -35,7 +66,6 @@ async function lesson(page, seen = []) {
     if (move === 'down' && !parry) {
       if (!held) { await page.keyboard.down('KeyA'); held = Date.now() } else if (Date.now() - held > 700) { await page.keyboard.up('KeyA'); held = 0 }
     } else if (move !== 'held' && held) { await page.keyboard.up('KeyA'); held = 0 }
-    else if (move === 'tap') { await page.keyboard.press('KeyS'); await page.waitForTimeout(200) }
     await page.waitForTimeout(25)
   }
   return seen
@@ -43,10 +73,9 @@ async function lesson(page, seen = []) {
 
 /** Match : le joueur 0 charge et pare ; en duel `echo`, le joueur 1 tient jusqu'à l'écho. */
 async function fight(page, k, { idle = false, echo = false } = {}) {
-  const end = page.locator('.layer.end'); const t0 = Date.now(); let n = 0, reversed = false, parried = 0
-  const threat = () => page.locator('.pad.l .parry').evaluate((e) => (e.dataset.state === 'threat' ? Number(e.style.getPropertyValue('--e')) : 0)).catch(() => 0)
-  const note = async () => { if (/renvers|reversed/i.test((await page.locator('.word').allInnerTexts().catch(() => [])).join(' '))) reversed = true }
-  const guard = async () => { const e = await threat(); if (e > 0 && e < 0.2) { await page.keyboard.press('KeyS'); parried++; await page.waitForTimeout(400 / k) } await note() }
+  const end = page.locator('.layer.end'); const t0 = Date.now(); let n = 0, reversed = false
+  await page.evaluate((duo) => { window.auto = { l: true, r: duo } }, echo)
+  const guard = async () => { if (/renvers|reversed/i.test((await page.locator('.word').allInnerTexts().catch(() => [])).join(' '))) reversed = true }
   while (!(await end.isVisible())) {
     if (Date.now() - t0 > 120_000) throw new Error('match non terminé, chrono ' + (await page.locator('.clock').innerText()))
     if (idle) { await page.waitForTimeout(500); continue }
@@ -60,7 +89,7 @@ async function fight(page, k, { idle = false, echo = false } = {}) {
     const rest = Date.now() + (echo ? 2200 : 500) / k
     while (Date.now() < rest) { await guard(); await page.waitForTimeout(15) }
   }
-  return { text: (await end.innerText()).replace(/\n+/g, ' | '), reversed, parried }
+  return { text: (await end.innerText()).replace(/\n+/g, ' | '), reversed, parried: await page.evaluate(() => window.auto.n ?? 0) }
 }
 
 if (parts.includes('premier')) {
@@ -129,7 +158,8 @@ if (parts.includes('solo')) {
         r = await fight(page, 3)
       } while (!r.text.startsWith('Victoire') && ++tries < 3)
       await page.waitForTimeout(900); await shot(page, `solo-${arena}-resultat`)
-      say(arena, `essais ${Math.min(tries + 1, 3)} | parades tentées ${r.parried} | écho renversé vu ${r.reversed} |`, r.text.slice(0, 190))
+      await report(page, arena)
+      say(arena, `essais ${Math.min(tries + 1, 3)} | parades tentées ${r.parried} | écho renversé vu ${r.reversed} |`, r.text.slice(0, 260))
       if (r.text.startsWith('Victoire')) {
         await page.getByRole('button', { name: /Défi suivant/ }).click(); await page.locator('.layer.end').waitFor({ state: 'hidden' }); await ready(page)
         say(arena, 'défi suivant : adversaire', await page.locator('.side.sea small').innerText())
@@ -157,7 +187,9 @@ if (parts.includes('duel')) {
       await duel(page, i); await page.waitForTimeout(2500)
       await page.keyboard.down('KeyA'); await page.waitForTimeout(500); await shot(page, `duel-${arena}-jeu`); await page.keyboard.up('KeyA')
       const r = await fight(page, 2, { echo: true })
-      say(arena, `parades tentées ${r.parried} | écho renversé vu ${r.reversed} |`, r.text.slice(0, 170))
+      say(arena, `parades tentées ${r.parried} | écho renversé vu ${r.reversed} |`, r.text.slice(0, 260))
+      await page.waitForTimeout(900); await shot(page, `duel-${arena}-resultat`)
+      await report(page, arena)
       await page.locator('.layer.end .btn.main').click(); await page.locator('.layer.end').waitFor({ state: 'hidden' })
       say(arena, 'revanche : manches remises à', await page.locator('.pips i.won').count(), '| canvas 2D', await page.locator('canvas[data-rendu]').count())
       await quit(page)

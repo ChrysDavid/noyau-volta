@@ -8,7 +8,7 @@ const [v1, v2, profile, mode] = process.argv.slice(2)
 rmSync(profile, { recursive: true, force: true })
 const log = []
 const flush = (t) => { say(`-- console/réseau (${t}) :`, log.length ? [...new Set(log)].slice(0, 8) : 'rien'); log.length = 0 }
-const shot = (page, n) => page.screenshot({ path: join(CAPTURES, `v2-${mode}-${n}.png`) })
+const shot = (page, n) => page.screenshot({ path: join(CAPTURES, `v3-${mode}-${n}.png`) })
 const open = async () => {
   const context = await chromium.launchPersistentContext(profile, { channel: 'chromium', args: mode === '2d' ? NOGL : ARGS, viewport: { width: 1280, height: 720 }, locale: 'fr-FR' })
   await seed(context, save({ progress: { cleared: 9 } }))
@@ -32,6 +32,13 @@ try {
   await page.getByRole('button', { name: 'Réglages' }).click(); await page.locator('.sheet h3').scrollIntoViewIfNeeded()
   say('Panneau :', (await page.locator('.sheet section[aria-labelledby=off-title]').innerText()).replace(/\n+/g, ' | '))
   await shot(page, 'panneau-hors-ligne')
+  // Réglages audio, un score et la progression à retrouver après la relance
+  await page.locator('.sheet input[type=range]').first().fill(await page.locator('.sheet input[type=range]').first().evaluate((e) => String(Number(e.max) * 0.3)))
+  await page.keyboard.press('Escape')
+  await duel(page, 0); await page.waitForTimeout(3500); await win(page)
+  await page.locator('.layer.end .btn').last().click(); await page.locator('.home').waitFor(); await ready(page)
+  const kept = async () => { const d = await saved(page); return JSON.stringify([d.settings.effects, d.settings.ambience, d.progress.cleared, d.scores.length, d.scores[0]?.points]) }
+  say('Avant coupure [effets, ambiance, défis, scores, points]', await kept())
   flush('première visite')
 
   await context.close(); await stop()
@@ -49,6 +56,9 @@ try {
   await page.getByRole('button', { name: /Tutoriel|Apprendre|jouer en/i }).first().click().catch(() => say('bouton tutoriel introuvable')); await page.waitForTimeout(1500); say('tutoriel : écran', await page.locator('.lesson').count())
   await page.goto(URL_APP + '?render=2d'); await ready(page); say('adresse ?render=2d hors ligne : 2D', await page.locator('canvas[data-rendu]').count())
   await page.goto(URL_APP + '#stand'); await page.reload(); await ready(page); say('adresse #stand hors ligne : stand', await page.locator('.home .low.stand').count())
+  await page.goto(URL_APP); await ready(page)
+  const d = await saved(page)
+  say('Après relance hors ligne [effets, ambiance, défis, scores, points]', JSON.stringify([d.settings.effects, d.settings.ambience, d.progress.cleared, d.scores.length, d.scores[0]?.points]))
   flush('hors ligne')
   await context.close()
 

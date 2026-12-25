@@ -260,13 +260,16 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
 .dots i { width: 0.6em; height: 0.6em; border: 2px solid currentColor; border-radius: 50%; }
 .parry[data-state='threat'] .dots { opacity: 1; height: 0.6em; }
 .parry[data-beat='1'] i:nth-child(1), .parry[data-beat='2'] i:nth-child(-n + 2), .parry[data-beat='3'] i { background: currentColor; }
+/* La touche monte d'un cran : elle ne couvre plus le dessin quand les trois points s'ajoutent */
+.parry[data-state='threat'] kbd { top: -1.3em; }
+.hud:not(.touch) .parry[data-state='threat'] svg { width: 40%; }
 .lab.go, .alt { display: none; }
 /* Pendant une charge sans écho en face : la même commande feinte */
 .parry[data-state='feint'] > * { display: none; }
 .parry[data-state='feint'] > .alt, .parry[data-state='feint'] > kbd { display: block; }
 .parry[data-state='feint'] { border-style: dashed; }
 /* PARE : le bouton se retourne, grossit et rayonne */
-.parry[data-beat='3'] { background: var(--core); color: var(--night); border-color: var(--night); transform: scale(1.14); box-shadow: 0 0 0 5px var(--core), 0 0 0 9px var(--night), 0 0 0 12px var(--core); }
+.parry[data-beat='3'] { background: var(--core); color: var(--night); border-color: var(--night); transform-origin: 50% 100%; transform: scale(1.14); box-shadow: 0 0 0 5px var(--core), 0 0 0 9px var(--night), 0 0 0 12px var(--core); }
 .parry[data-beat='3'] .ring { opacity: 0; }
 .parry[data-beat='3'] .lab { display: none; }
 .parry[data-beat='3'] .lab.go { display: block; font-size: clamp(15px, 2.4vmin, 23px); font-weight: 800; }
@@ -287,6 +290,7 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
   .who, .sea .who { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.12; }
   .sea .who { align-items: flex-end; }
   .hud.ended .board { opacity: 0; }
+  .parry[data-beat='3'] { box-shadow: 0 0 0 4px var(--core), 0 0 0 7px var(--night), 0 0 0 9px var(--core); }
 }
 /* Fenêtre étroite : noms sur deux lignes, pause et annonces sous le tableau */
 @media (max-width: 640px) and (min-height: 361px) {

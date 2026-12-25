@@ -94,7 +94,7 @@ export const en: Messages = {
   memo: {
     parry: 'when the ring touches you, even mid-charge.',
     feint: (kept: number) => `with Parry while you charge, when no echo is coming. You keep ${kept}% if you charge again quickly.`,
-    after: 'Parry while you charge makes a feint. If an echo is coming, it parries.',
+    after: 'While you charge, the Parry button makes a feint. If an echo is coming, it parries.',
   },
   pause: { title: 'Paused', resume: 'Resume', restart: 'Restart the match', settings: 'Settings', quit: 'Leave the match' },
   moment: {

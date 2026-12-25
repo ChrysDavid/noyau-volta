@@ -75,8 +75,7 @@ Object.assign(scenes, {
   standGagne: { stand: 0, dort: 1, play: win, stop: shownFor(100) },
   standDuel: { stand: 1, play: win, stop: shownFor(100) },
   // Le défi suivant ouvre une autre arène (GAGNES=2 ou 5)
-  areneSuivante: { solo: 1, dort: 1, play: win, stop: scenes.relanceVictoire.stop, then: `document.querySelector('.layer.end .btn.main').click()`, wait: 60 },
-  areneSuivante500: { solo: 1, dort: 1, play: win, stop: scenes.relanceVictoire.stop, then: `document.querySelector('.layer.end .btn.main').click()`, wait: 500 },
+  ...Object.fromEntries([60, 500, 2500].map((wait) => [`areneSuivante${wait}`, { solo: 1, dort: 1, play: win, stop: scenes.relanceVictoire.stop, then: `document.querySelector('.layer.end .btn.main').click()`, wait }])),
 })
 const browser = await chromium.launch({ executablePath: exe, headless: false, args: ['--headless=new', '--mute-audio', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] })
 mkdirSync(dir, { recursive: true })
@@ -88,6 +87,8 @@ try {
       localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: { lang, reducedMotion: calm, quality: 'medium' }, progress: { cleared, introSeen: true, helpSeen: true }, scores: scores.map(([alias, points], i) => ({ alias, points, mode: 'solo', at: Date.now() - 1000 * i - 1000 })) }))
       // Le jeu demande chaque image ici : on peut les retenir
       const raf = window.requestAnimationFrame.bind(window)
+      // Deux vraies images du navigateur, puis 40 ms : une transition instantanée a le temps de finir
+      window.poser = (fn) => raf(() => raf(() => setTimeout(fn, 40)))
       window.requestAnimationFrame = (cb) => raf((t) => (window.gel ? undefined : cb(t)))
     }, [lang, calm, +(process.env.GAGNES ?? 6), JSON.parse(process.env.SCORES ?? '[]')])
     const page = await ctx.newPage()
@@ -115,11 +116,11 @@ try {
           off()
           if (then) {
             new Function(then)()
-            return setTimeout(() => { window.gel = true; setTimeout(() => { document.getAnimations().forEach((a) => a.pause()); const n = window.jeu.session.state; done(JSON.stringify({ tick: n.tick, phase: n.phase })) }, 40) }, wait + 30)
+            return setTimeout(() => { window.gel = true; window.poser(() => { document.getAnimations().forEach((a) => a.pause()); const n = window.jeu.session.state; done(JSON.stringify({ tick: n.tick, phase: n.phase })) }) }, wait + 30)
           }
           window.gel = true
           // Deux images du navigateur pour poser l'état, puis tout s'arrête
-          setTimeout(() => { document.getAnimations().forEach((a) => a.pause()); done(JSON.stringify({ echo: s.echo?.remainingMs, phase: s.players.map((p) => p.phase) })) }, 40)
+          window.poser(() => { document.getAnimations().forEach((a) => a.pause()); done(JSON.stringify({ echo: s.echo?.remainingMs, phase: s.players.map((p) => p.phase) })) })
         })
         setTimeout(() => done('jamais atteint'), 60000)
       }), [sc.play, sc.stop, sc.then ?? '', sc.wait ?? 0])
