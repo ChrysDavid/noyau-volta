@@ -81,6 +81,10 @@ export class Gates {
     if (e.type === 'round-over' && e.winner !== null) this.flash[e.winner === 0 ? 1 : 0] = 1.4
   }
 
+  reset() {
+    this.flash[0] = this.flash[1] = this.u.uA.value = this.u.uB.value = 0
+  }
+
   update(s: GameState, dt: number) {
     const x = s.core.position, on = s.phase === 'playing' ? 1 : 0
     this.u.uA.value = damp(this.u.uA.value, on * smooth(0.45, 0.85, -x), 8, dt)

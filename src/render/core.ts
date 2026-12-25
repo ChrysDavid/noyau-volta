@@ -174,6 +174,14 @@ export class Core {
       this.bob.kick(1.4)
     }
   }
+  reset() {
+    this.squash.set(0)
+    this.bob.set(0)
+    this.open.set(0.12)
+    this.speed = this.flash = 0
+    this.trail.fill(0)
+    this.u.uTint.value.set(1, 1, 1)
+  }
   private hit(p: number) {
     this.flash = Math.max(this.flash, 0.4 + p)
     this.squash.kick(4 + 9 * p)

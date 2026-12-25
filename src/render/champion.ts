@@ -242,6 +242,22 @@ export class Champion {
     }
   }
 
+  /** Nouvelle partie : pose de repos, visage neutre, aucune lumière restante. */
+  reset() {
+    for (const s of [this.lean, this.crouch, this.pitch, this.head, this.twist, this.curl, this.jaw, this.yaw]) s.set(0)
+    this.ears.set(0.25)
+    for (const l of this.legs) {
+      l.lift.set(0)
+      l.slide.set(0)
+    }
+    this.guard = this.daze = this.fear = this.hope = this.wide = this.smile = this.wince = this.beat = this.charge = 0
+    this.lid = 0.1
+    this.mood = this.wasRound = 'play'
+    this.u.uFlash.value = this.u.uCharge.value = 0
+    this.u.uGlow.value = 0.35
+    this.eyeMat.uniforms.uFrown!.value = 0
+  }
+
   setLight(rim: Color, k: number, env: number) {
     this.u.uRim.value.copy(rim)
     this.u.uRimK.value = k

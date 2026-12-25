@@ -2,6 +2,7 @@ import type { ArenaId, GameEvent, GameState, Quality } from '@/contracts'
 import type { ArenaRenderer, CueName, StateSource } from '@/render'
 import { beats } from '@/render/cue'
 import { CHAMPION_X, HOOP_R, HOOP_Y, LANE, TEAM } from '@/render/layout'
+import { REST, Slate } from '@/render/slate'
 import { clamp, damp, lerp, smooth, Spring } from '@/render/util'
 import { Boat, HULL } from './boat'
 import type { Champion, Hide } from './champion'
@@ -85,6 +86,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   /** Images de travail recopiées à l'échelle 1 : coque, puis champions redessinés chacun leur tour. */
   const stamps: { hull: Stamp | null; actors: [Stamp | null, Stamp | null] } = { hull: null, actors: [null, null] }
   let beat = 0
+  const slate = new Slate()
   const lostCbs = new Set<(l: boolean) => void>()
   const motes = Array.from({ length: 24 }, (_, i) => {
     const r = dice(i * 71 + 5)
@@ -234,7 +236,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     },
     setView(v) {
       wantMenu = v === 'menu' ? 1 : 0
-      if (v === 'menu') for (const c of champions) c.mood = 'play'
+      if (v === 'menu') slate.home()
     },
     setInsets(i) {
       insets = i
@@ -274,11 +276,12 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       if (lost || disposed) return
       if (quality.tick(frameMs)) configure()
       const dt = clamp(frameMs / 1000, 0, 0.05)
+      if (slate.turn(source, state.tick)) wipe()
       if (source) {
         alpha = source.advance(frameMs, onEvent)
         prev = source.prev
         state = source.state
-      }
+      } else if (slate.resting) prev = state = REST
       const live = state.paused && !source ? 0 : dt
       time += live
       menu = damp(menu, source ? 0 : wantMenu, 4, dt)
@@ -308,6 +311,21 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       canvas.removeEventListener('contextlost', onLost)
       canvas.removeEventListener('contextrestored', onBack)
     },
+  }
+
+  /** Nouvelle partie, film ou retour à l'accueil : rien du match précédent ne reste à l'image. */
+  function wipe() {
+    for (const x of [...champions, ...gauges, ...shields, boat, core, echo, referee]) x.reset()
+    sparks.clear()
+    roll.set(0)
+    heave.set(0)
+    follow = fountain = 0
+    ghost = null
+    if (cueMix > 0.02) menu = source ? 0 : wantMenu
+    cue = null
+    cueMix = 0
+    // Les deux champions sont redessinés tout de suite, pas un sur deux
+    for (const s of stamps.actors) if (s) s.key = ''
   }
 
   function configure() {

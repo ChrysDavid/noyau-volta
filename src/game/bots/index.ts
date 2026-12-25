@@ -53,17 +53,17 @@ interface LevelParams {
 const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   1: {
     delayTicks: 18, // 300 ms
-    timingErrorMs: 192,
-    parryForgetChance: 0.54,
+    timingErrorMs: 186,
+    parryForgetChance: 0.42,
     counterParryForgetChance: 0.36,
-    hesitationMinMs: 268,
-    hesitationMaxMs: 575,
+    hesitationMinMs: 278,
+    hesitationMaxMs: 590,
     overloadMistakeChance: 0.1,
     chargeJitterMs: 225,
     chargeSkill: 0.08,
     adaptStrength: 0.04,
-    longParryRead: 0.68,
-    longCounterTempo: 0.82,
+    longParryRead: 0.5,
+    longCounterTempo: 0.78,
     parryDiscipline: 0.06,
     echoDiscipline: -0.1,
     echoMarginMs: 110,
@@ -73,36 +73,36 @@ const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   2: {
     delayTicks: 16, // ~267 ms
     timingErrorMs: 150,
-    parryForgetChance: 0.44,
-    counterParryForgetChance: 0.08,
-    hesitationMinMs: 294,
-    hesitationMaxMs: 564,
-    overloadMistakeChance: 0.072,
-    chargeJitterMs: 182,
+    parryForgetChance: 0.34,
+    counterParryForgetChance: 0.1,
+    hesitationMinMs: 244,
+    hesitationMaxMs: 476,
+    overloadMistakeChance: 0.074,
+    chargeJitterMs: 215,
     chargeSkill: 0.14,
-    adaptStrength: 0.04,
-    longParryRead: 0.98,
-    longCounterTempo: 1.0,
-    parryDiscipline: 0.14,
-    echoDiscipline: -0.1,
+    adaptStrength: 0.06,
+    longParryRead: 0.74,
+    longCounterTempo: 0.94,
+    parryDiscipline: 0.16,
+    echoDiscipline: -0.08,
     echoMarginMs: 88,
     echoSpreadMs: 132,
     tacticalSkill: 0.28,
   },
   3: {
     delayTicks: 15, // 250 ms
-    timingErrorMs: 152,
-    parryForgetChance: 0.52,
-    counterParryForgetChance: 0.12,
-    hesitationMinMs: 282,
-    hesitationMaxMs: 525,
+    timingErrorMs: 132,
+    parryForgetChance: 0.26,
+    counterParryForgetChance: 0.11,
+    hesitationMinMs: 284,
+    hesitationMaxMs: 528,
     overloadMistakeChance: 0.028,
     chargeJitterMs: 132,
     chargeSkill: 0.34,
     adaptStrength: 0.08,
-    longParryRead: 0.62,
-    longCounterTempo: 0.82,
-    parryDiscipline: 0.16,
+    longParryRead: 0.2,
+    longCounterTempo: 0.6,
+    parryDiscipline: 0.28,
     echoDiscipline: 0.04,
     echoMarginMs: 70,
     echoSpreadMs: 115,
@@ -110,18 +110,18 @@ const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   },
   4: {
     delayTicks: 13, // ~217 ms
-    timingErrorMs: 144,
-    parryForgetChance: 0.43,
-    counterParryForgetChance: 0.13,
-    hesitationMinMs: 260,
-    hesitationMaxMs: 482,
+    timingErrorMs: 120,
+    parryForgetChance: 0.19,
+    counterParryForgetChance: 0.1,
+    hesitationMinMs: 268,
+    hesitationMaxMs: 496,
     overloadMistakeChance: 0.018,
     chargeJitterMs: 115,
     chargeSkill: 0.46,
     adaptStrength: 0.14,
-    longParryRead: 0.54,
-    longCounterTempo: 0.76,
-    parryDiscipline: 0.22,
+    longParryRead: 0.28,
+    longCounterTempo: 0.66,
+    parryDiscipline: 0.36,
     echoDiscipline: 0.08,
     echoMarginMs: 58,
     echoSpreadMs: 102,
@@ -129,19 +129,19 @@ const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   },
   5: {
     delayTicks: 12, // 200 ms
-    timingErrorMs: 135,
-    parryForgetChance: 0.35,
-    counterParryForgetChance: 0.1,
-    hesitationMinMs: 260,
-    hesitationMaxMs: 480,
+    timingErrorMs: 109,
+    parryForgetChance: 0.12,
+    counterParryForgetChance: 0.07,
+    hesitationMinMs: 266,
+    hesitationMaxMs: 490,
     overloadMistakeChance: 0.009,
     chargeJitterMs: 98,
-    chargeSkill: 0.5,
-    adaptStrength: 0.28,
-    longParryRead: 0.54,
-    longCounterTempo: 0.78,
-    parryDiscipline: 0.28,
-    echoDiscipline: 0.1,
+    chargeSkill: 0.52,
+    adaptStrength: 0.26,
+    longParryRead: 0.32,
+    longCounterTempo: 0.7,
+    parryDiscipline: 0.5,
+    echoDiscipline: 0.12,
     echoMarginMs: 48,
     echoSpreadMs: 88,
     tacticalSkill: 0.76,
@@ -206,8 +206,8 @@ const PROFILE_PARAMS: Record<BotProfile, ProfileParams> = {
     parryWillMax: 0.93,
     counterParryWill: 0.96,
     counterParryWillMax: 0.99,
-    echoChance: 0.4,
-    echoChanceMax: 0.62,
+    echoChance: 0.38,
+    echoChanceMax: 0.57,
     feintChance: 0.095,
     lowChargeMinMs: 800,
     lowChargeMaxMs: 1160,
@@ -433,14 +433,15 @@ export function createBot(options: BotOptions): Bot {
     return Math.min(1, severity * confidence + zeroParryBonus)
   }
 
-  /** Détecte un rythme répétitif de charges longues à écho, sans info cachée. */
+  /** Détecte un rythme répétitif et monotone de charges longues à écho, sans info cachée. */
   const getOppLongSpamSignal = (): number => {
     if (oppEchoChargesSeen < 2) return 0
     const echoRatio = oppEchoChargesSeen / Math.max(1, oppChargesSeen)
     if (echoRatio < 0.65) return 0
     const ratioFactor = (echoRatio - 0.65) / 0.35
     const streakFactor = Math.min(1, oppConsecEchoes / 3)
-    return Math.min(1, ratioFactor * (0.6 + 0.4 * streakFactor))
+    const parryBreak = oppParrySeenCount > 0 ? 0.55 : 1
+    return Math.min(1, ratioFactor * (0.6 + 0.4 * streakFactor) * parryBreak)
   }
 
   const updateEchoPlan = (p: PerceivedState, risk: number, oppLongSpam: number): void => {

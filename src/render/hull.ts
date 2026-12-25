@@ -105,6 +105,11 @@ export class Hull {
     if (e.type === 'countdown') this.flash = 0
   }
 
+  reset() {
+    this.flash = this.u.uFlash.value = 0
+    this.u.uCharge.value.set(0, 0)
+  }
+
   update(s: GameState, dt: number) {
     this.u.uFlash.value = damp(this.u.uFlash.value, this.flash, 6, dt)
     const c = this.u.uCharge.value

@@ -145,6 +145,56 @@ describe('Bots (createBot)', () => {
     expect(defParries).toBeGreaterThan(aggParries)
   })
 
+  it('pare directement depuis la charge dès le niveau 2 en conservant la charge et feinte sans écho dès le niveau 3', () => {
+    const runProbe = (level: BotLevel) => {
+      let directParries = 0
+      let keptResumes = 0
+      let feintsWithEcho = 0
+      let feintsWithoutEcho = 0
+      for (let i = 0; i < 12; i++) {
+        const engine = createEngine(FAST_CONFIG)
+        const b0 = createBot({ player: 0, profile: 'echo-master', level: 4, seed: 3000 + level * 100 + i })
+        const b1 = createBot({ player: 1, profile: 'echo-master', level, seed: 4000 + level * 100 + i })
+        engine.start()
+        let hadDirectParry = false
+        for (let t = 0; t < MAX_MATCH_TICKS && engine.state.phase !== 'match-over'; t++) {
+          const prevP1 = engine.state.players[1]
+          const prevEchoTarget = engine.state.echo?.target ?? null
+          const a0 = engine.state.phase === 'playing' ? b0.decide(engine.state) : []
+          const a1 = engine.state.phase === 'playing' ? b1.decide(engine.state) : []
+          const evs = engine.step([...a0, ...a1])
+          for (const e of evs) {
+            if (e.type === 'parry-start' && e.player === 1 && prevP1.phase === 'charging') {
+              directParries += 1
+              hadDirectParry = prevP1.phaseMs >= 150
+            } else if (e.type === 'charge-start' && e.player === 1 && hadDirectParry) {
+              if (engine.state.players[1].phaseMs > 60) keptResumes += 1
+              hadDirectParry = false
+            } else if (e.type === 'feint' && e.player === 1) {
+              if (prevEchoTarget === 1) feintsWithEcho += 1
+              else feintsWithoutEcho += 1
+            }
+          }
+        }
+      }
+      return { directParries, keptResumes, feintsWithEcho, feintsWithoutEcho }
+    }
+
+    const l1 = runProbe(1)
+    const l2 = runProbe(2)
+    const l3 = runProbe(3)
+
+    expect(l1.directParries).toBe(0)
+    expect(l1.feintsWithoutEcho + l1.feintsWithEcho).toBe(0)
+    expect(l2.directParries).toBeGreaterThan(0)
+    expect(l2.keptResumes).toBeGreaterThan(0)
+    expect(l2.feintsWithoutEcho + l2.feintsWithEcho).toBe(0)
+    expect(l3.directParries).toBeGreaterThan(0)
+    expect(l3.keptResumes).toBeGreaterThan(0)
+    expect(l3.feintsWithoutEcho).toBeGreaterThan(0)
+    expect(l3.feintsWithEcho).toBe(0)
+  })
+
   it.each<BotLevel>([1, 3, 5])(
     'équilibrage niveau %i : 400 matchs par paire, tous finis, aucun profil au-delà de 70 pour cent',
     (level) => {
@@ -190,7 +240,6 @@ describe('Bots (createBot)', () => {
         expect(rateB, label).toBeLessThanOrEqual(0.7)
       }
     },
-    120_000,
   )
 
   it('un niveau 5 bat nettement un niveau 1', () => {

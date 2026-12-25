@@ -15,4 +15,9 @@
 | TUTO-001 | intégré | D | Gemini Neon High (agy) | src/game/tutorial | tutoriel jouable, à venir |
 | AUDIO-002 | intégré, à écouter | D2 | Gemini Neon High (agy), quota Sonnet épuisé | src/audio, PLAYTEST | sons mesurés et protocole joueurs, à venir |
 | WEB-001 | intégré | A | chef | src/app, src/contracts | bascule 3D vers 2D et tutoriel raccordés à la session |
-| QA-002 | en cours | C | Claude Sonnet 5.6, medium | tests/e2e, reports | recette de la version complète |
+| QA-002 | terminé, aucun P0/P1 | C | Claude Sonnet 5.6, medium | tests/e2e, reports | recette de la version complète |
+| LOGIC-003 | intégré | D | Gemini Neon High (agy) | src/game/bots, config | reports/LOGIC-003.md |
+| LOGIC-004 | intégré | D | Gemini Neon High (agy) | src/game/bots | bots et neuf défis recalés, reports/LOGIC-004.md |
+| TUTO-002 | intégré, à écouter | D2 | Gemini Neon High (agy) | src/game/tutorial, src/audio | reports/TUTO-002.md |
+| ART-003 | en cours | B | Claude Opus 5.6, effort max | rendu 3D et 2D, interface | reports/ART-003.md |
+| QA-003 | en cours | C | Claude Sonnet 5.6, medium | tests/e2e, reports | recette finale |

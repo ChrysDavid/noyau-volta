@@ -239,6 +239,10 @@ export class Lane {
     } else if (e.type === 'countdown' || e.type === 'round-start') this.party = 0
   }
 
+  reset() {
+    this.u.uWaveA.value.y = this.u.uWaveB.value.y = this.u.uParty.value.x = this.party = 0
+  }
+
   private wave(w: Vector4, coreX: number, dt: number) {
     if (w.y < 0.002) return
     w.x += w.z * 21 * dt

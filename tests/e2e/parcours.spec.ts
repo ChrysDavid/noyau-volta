@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { chargeState, duel, fast, KEY, open, playing, quit, ready, save, saved, watch, win } from './helpers'
 
+test.describe.configure({ mode: 'parallel' })
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'parcours clavier'))
 
 test('duel complet, Rejouer, retour accueil', async ({ page }) => {

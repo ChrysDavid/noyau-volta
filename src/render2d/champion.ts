@@ -143,6 +143,18 @@ export abstract class Champion {
     }
   }
 
+  /** Nouvelle partie : pose de repos, visage neutre, aucune lumière restante. */
+  reset() {
+    for (const c of CHANNELS) this.ch[c].set(this.rest[c])
+    for (const n of NAMES) this.weight[n] = 0
+    this.charge = this.risk = this.flash = this.power = this.beat = this.shiver = this.brow = this.gazeX = this.gazeY = 0
+    this.lid = 0.1
+    this.armed = false
+    this.act = null
+    this.mood = 'play'
+    this.place()
+  }
+
   /** `beat` : temps battus par l'écho qui arrive sur lui, -1 sans écho. */
   update(p: PlayerState, look: Stance, dt: number, calm: boolean, beat = -1) {
     const t = (this.time += dt)

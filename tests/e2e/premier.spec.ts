@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { lesson, open, ready, save, saved, watch } from './helpers'
 
+test.describe.configure({ mode: 'parallel' })
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'premier lancement au clavier'))
 const neuf = save({ progress: { introSeen: false, helpSeen: false } })
 

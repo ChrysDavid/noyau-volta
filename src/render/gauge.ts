@@ -85,6 +85,10 @@ export class Gauge {
   onEvent(e: GameEvent) {
     this.kept.onEvent(e)
   }
+  reset() {
+    this.alpha = this.ms = this.shake = 0
+    this.kept.clear()
+  }
 
   /** `scale` compense les petits écrans : la jauge garde une taille lisible. */
   update(p: PlayerState, anchor: Vector3, dt: number, scale: number, calm: boolean) {

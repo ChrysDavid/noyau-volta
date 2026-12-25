@@ -39,6 +39,8 @@ export class Particles {
   private next = 0
   private seed = 1
   private lastDeath = 0
+  /** Tampon vidé pendant que rien n'était à l'écran : le prochain envoi doit être complet. */
+  private stale = false
 
   constructor(private shared: Shared) {
     const q = new PlaneGeometry(1, 1)
@@ -110,10 +112,17 @@ export class Particles {
     }
     const wrap = from + n > MAX
     for (const at of [this.a, this.b, this.c]) {
-      if (wrap) at.addUpdateRange(0, MAX * 4)
+      if (wrap || this.stale) at.addUpdateRange(0, MAX * 4)
       else at.addUpdateRange(from * 4, n * 4)
       at.needsUpdate = true
     }
+  }
+
+  /** Plus une seule particule en vol : toutes naissent dans un passé lointain. */
+  clear() {
+    for (let i = 0; i < MAX; i++) this.a.setW(i, -1e4)
+    this.stale = true
+    this.lastDeath = 0
   }
 
   update() {
@@ -122,6 +131,7 @@ export class Particles {
 
   /** À appeler après l'envoi au GPU. */
   flushed() {
+    if (this.mesh.visible) this.stale = false
     this.a.clearUpdateRanges()
     this.b.clearUpdateRanges()
     this.c.clearUpdateRanges()

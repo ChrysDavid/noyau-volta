@@ -103,6 +103,10 @@ export class EchoRing {
     if (e.type === 'echo-fired' || e.type === 'echo-dissipated') this.burst = 1
   }
 
+  reset() {
+    this.alpha = this.flip = this.burst = this.u.uParry.value = this.u.uRem.value = 0
+  }
+
   update(e: EchoState | null, x: number, y: number, dt: number) {
     this.alpha = damp(this.alpha, e ? 1 : 0, e ? 16 : 14, dt)
     this.flip = damp(this.flip, 0, 6, dt)

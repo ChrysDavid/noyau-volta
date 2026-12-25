@@ -88,6 +88,12 @@ export class Elephant extends Champion {
     this.place()
   }
 
+  override reset() {
+    this.angle = TRUNK.rest.map((a) => a * RAD)
+    this.spin.fill(0)
+    super.reset()
+  }
+
   protected place() {
     const c = this.ch, t = this.time, live = this.calm ? 0.3 : 1
     const sq = c.squash.x

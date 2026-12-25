@@ -66,6 +66,16 @@ export class Director {
     this.cueName = name
   }
 
+  /** Coupe franche : ni secousse ni plan de victoire ne débordent sur la suite. Vrai si l'on quitte un plan de mise en scène. */
+  reset(): boolean {
+    const cut = this.cueMix > 0.02
+    if (cut) this.mix = this.want
+    this.cueName = null
+    this.cueMix = this.follow = 0
+    for (const s of [this.kx, this.ky, this.zoom]) s.set(0)
+    return cut
+  }
+
   size(w: number, h: number) {
     this.w = w
     this.h = h

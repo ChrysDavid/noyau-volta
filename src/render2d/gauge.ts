@@ -40,6 +40,10 @@ export class Gauge {
   onEvent(e: GameEvent) {
     this.kept.onEvent(e)
   }
+  reset() {
+    this.alpha = this.armed = 0
+    this.kept.clear()
+  }
 
   update(p: PlayerState, dt: number) {
     this.t += dt

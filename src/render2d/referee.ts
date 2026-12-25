@@ -103,6 +103,15 @@ export class Referee {
   }
 
   /** `film` : présence imposée par la mise en scène de l'introduction. */
+  /** Elle n'est plus là : la partie suivante la fera revenir. */
+  reset() {
+    this.place = 'away'
+    this.side = 0
+    this.front = this.shown = false
+    this.gone.set(1.2)
+    for (const s of [...this.paws, this.x, this.nod, this.ears, this.turn, this.jaw]) s.set(0)
+    this.beat = 0
+  }
   update(state: GameState, menu: boolean, film: boolean | null, dt: number, calm: boolean) {
     const { phase } = state
     this.calm = calm

@@ -39,6 +39,24 @@ Object.assign(scenes, {
   tutoEssai3: { tuto: 1, play: lesson, stop: `window.jeu.session.tutorial?.misses === 2 && s.echo && s.echo.remainingMs <= 900` },
   tutoEssai5: { tuto: 1, play: lesson, stop: `window.jeu.session.tutorial?.misses === 4 && s.echo && s.echo.remainingMs <= 180` },
 })
+// Remise à zéro : `then` agit au pire moment (relancer, quitter), puis on attend `wait` ms de temps réel avant de figer
+const stun = `if (s.phase === 'playing' && !m.go) { m.go = 1; k('KeyA', 1) } ${right}`
+const win = `if (s.phase === 'playing' && s.players[0].phase === 'idle') k('KeyA', 1); if (s.players[0].phase === 'charging' && s.players[0].phaseMs > 1200) k('KeyA', 0);`
+const leave = `document.querySelector('.pause').click(); setTimeout(() => [...document.querySelectorAll('.layer .btn')].at(-1).click(), 30)`
+const restart = `document.querySelector('.pause').click(); setTimeout(() => document.querySelectorAll('.layer .btn')[1].click(), 30)`
+for (const [n, wait] of [['', 60], ['500', 500]]) Object.assign(scenes, {
+  [`relanceEcho${n}`]: { play: right, stop: `s.echo && s.echo.remainingMs <= 180`, then: restart, wait },
+  [`relanceEtourdi${n}`]: { play: stun, stop: `s.players[0].phase === 'stunned' && s.players[0].phaseMs > 200`, then: restart, wait },
+  [`relanceVictoire${n}`]: { play: win, stop: `s.phase === 'match-over' && document.querySelector('.layer.end')`, then: `document.querySelector('.layer.end .btn.main').click()`, wait },
+  [`accueilEtourdi${n}`]: { play: stun, stop: `s.players[0].phase === 'stunned' && s.players[0].phaseMs > 200`, then: leave, wait },
+  [`accueilVictoire${n}`]: { play: win, stop: `s.phase === 'match-over' && document.querySelector('.layer.end')`, then: `[...document.querySelectorAll('.layer.end .btn')].at(-1).click()`, wait },
+})
+// Les mêmes instants, sans relancer : ce qui doit disparaître
+Object.assign(scenes, {
+  avantEtourdi: { play: stun, stop: scenes.relanceEtourdi.stop },
+  avantVictoire: { play: win, stop: scenes.relanceVictoire.stop },
+  neuf: { play: '', stop: `s.phase === 'countdown' && s.tick >= 4` },
+})
 const browser = await chromium.launch({ executablePath: exe, headless: false, args: ['--headless=new', '--mute-audio', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] })
 mkdirSync(dir, { recursive: true })
 try {
@@ -65,19 +83,23 @@ try {
         await page.locator('.sheet li .btn').nth(['vonkoro', 'bassam', 'ebrie'].indexOf(arena)).click()
       }
       await page.locator('.hud').waitFor()
-      const info = await page.evaluate(([play, stop]) => new Promise((done) => {
+      const info = await page.evaluate(([play, stop, then, wait]) => new Promise((done) => {
         const m = {}, k = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code.slice(3).toLowerCase(), bubbles: true }))
         const run = new Function('s', 'm', 'k', play), end = new Function('s', 'm', `return ${stop}`)
         const off = window.jeu.session.onFrame((s) => {
           run(s, m, k)
           if (!end(s, m)) return
           off()
+          if (then) {
+            new Function(then)()
+            return setTimeout(() => { window.gel = true; setTimeout(() => { document.getAnimations().forEach((a) => a.pause()); const n = window.jeu.session.state; done(JSON.stringify({ tick: n.tick, phase: n.phase })) }, 40) }, wait + 30)
+          }
           window.gel = true
           // Deux images du navigateur pour poser l'état, puis tout s'arrête
           setTimeout(() => { document.getAnimations().forEach((a) => a.pause()); done(JSON.stringify({ echo: s.echo?.remainingMs, phase: s.players.map((p) => p.phase) })) }, 40)
         })
-        setTimeout(() => done('jamais atteint'), 30000)
-      }), [sc.play, sc.stop])
+        setTimeout(() => done('jamais atteint'), 60000)
+      }), [sc.play, sc.stop, sc.then ?? '', sc.wait ?? 0])
       const path = join(dir, `${name}-${mode}-${size}${touch ? '-tactile' : ''}${lang === 'en' ? '-en' : ''}${calm ? '-calme' : ''}.png`)
       await page.screenshot({ path })
       console.log(path, info)

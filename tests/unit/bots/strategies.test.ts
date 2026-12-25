@@ -49,39 +49,35 @@ const TARGETS: readonly TargetSpec[] = [
   },
 ]
 
-describe('Stratégies basiques face aux bots (LOGIC-003)', () => {
+describe('Stratégies basiques face aux bots (LOGIC-004)', () => {
   const MATCHES_PER_CELL = 120
 
   for (const spec of TARGETS) {
-    it(
-      `respecte les bornes pour "${spec.name}" du niveau 1 au niveau 5 (120 matchs/case)`,
-      () => {
-        const results = LEVELS.map((level) => ({
-          level,
-          stats: measureVsBots(spec.factory, level, MATCHES_PER_CELL, spec.seedBase + level * 1000),
-        }))
-        const summary = results.map(({ level, stats }) => {
-          const pct = (stats.winRate * 100).toFixed(1)
-          const profStr = `A:${Math.round(stats.perProfile.aggressive * 100)}/D:${Math.round(stats.perProfile.defensive * 100)}/E:${Math.round(stats.perProfile['echo-master'] * 100)}`
-          return `N${level} ${pct}% (${profStr}) ${Math.round(stats.avgDurationSec)}s`
-        })
-        console.log(`${spec.name.padEnd(24)} | ${summary.join(' | ')}`)
+    it(`respecte les bornes pour "${spec.name}" du niveau 1 au niveau 5 (120 matchs/case)`, () => {
+      const results = LEVELS.map((level) => ({
+        level,
+        stats: measureVsBots(spec.factory, level, MATCHES_PER_CELL, spec.seedBase + level * 1000),
+      }))
+      const summary = results.map(({ level, stats }) => {
+        const pct = (stats.winRate * 100).toFixed(1)
+        const profStr = `A:${Math.round(stats.perProfile.aggressive * 100)}/D:${Math.round(stats.perProfile.defensive * 100)}/E:${Math.round(stats.perProfile['echo-master'] * 100)}`
+        return `N${level} ${pct}% (${profStr}) ${Math.round(stats.avgDurationSec)}s`
+      })
+      console.log(`${spec.name.padEnd(24)} | ${summary.join(' | ')}`)
 
-        for (const { level, stats } of results) {
-          const [minRate, maxRate] = spec.bounds[level]
-          const pct = (stats.winRate * 100).toFixed(1)
-          const profStr = `A:${Math.round(stats.perProfile.aggressive * 100)}/D:${Math.round(stats.perProfile.defensive * 100)}/E:${Math.round(stats.perProfile['echo-master'] * 100)}`
-          expect(stats.unfinished, `${spec.name} N${level} matchs non terminés`).toBe(0)
-          expect(stats.avgDurationSec, `${spec.name} N${level} durée moyenne`).toBeLessThan(80)
-          expect(stats.winRate, `${spec.name} N${level} (${pct}%, ${profStr})`).toBeGreaterThanOrEqual(minRate)
-          expect(stats.winRate, `${spec.name} N${level} (${pct}%, ${profStr})`).toBeLessThanOrEqual(maxRate)
-          if (level < 3) {
-            expect(stats.botFeints, `${spec.name} N${level} feintes interdites avant N3`).toBe(0)
-          }
+      for (const { level, stats } of results) {
+        const [minRate, maxRate] = spec.bounds[level]
+        const pct = (stats.winRate * 100).toFixed(1)
+        const profStr = `A:${Math.round(stats.perProfile.aggressive * 100)}/D:${Math.round(stats.perProfile.defensive * 100)}/E:${Math.round(stats.perProfile['echo-master'] * 100)}`
+        expect(stats.unfinished, `${spec.name} N${level} matchs non terminés`).toBe(0)
+        expect(stats.avgDurationSec, `${spec.name} N${level} durée moyenne`).toBeLessThan(80)
+        expect(stats.winRate, `${spec.name} N${level} (${pct}%, ${profStr})`).toBeGreaterThanOrEqual(minRate)
+        expect(stats.winRate, `${spec.name} N${level} (${pct}%, ${profStr})`).toBeLessThanOrEqual(maxRate)
+        if (level < 3) {
+          expect(stats.botFeints, `${spec.name} N${level} feintes interdites avant N3`).toBe(0)
         }
-      },
-      30_000,
-    )
+      }
+    })
   }
 
   it('bat systématiquement les joueurs inactifs (rien et spamParry) sur tous les niveaux', () => {

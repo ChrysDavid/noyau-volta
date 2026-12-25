@@ -21,6 +21,7 @@ import { Referee } from './referee'
 import { createShared } from './shared'
 import { Shield } from './shield'
 import { Sky } from './sky'
+import { REST, Slate } from './slate'
 import { applyLook, disposeStage, loadStage, sunVector, type Stage } from './stage'
 import { clamp, damp, lerp } from './util'
 import { Water } from './water'
@@ -122,6 +123,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   let crew: Promise<void> | null = null
   const lostCbs = new Set<(l: boolean) => void>()
   const at = new Vector3()
+  const slate = new Slate()
 
   const load = (async () => {
     const [n] = await Promise.all([loadTexture(ripples, undefined, 8), core.load(), hull.load(), ...champions.map((c) => c.load())])
@@ -201,6 +203,15 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
     post.final.uniforms.uPulse!.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5, k, 0)
   }
 
+  /** Nouvelle partie, film ou retour à l'accueil : rien du match précédent ne reste à l'image. */
+  function wipe() {
+    for (const x of [...champions, ...gauges, ...shields, core, lane, hull, gates, echo, effects]) x.reset()
+    referee.hide()
+    if (director.reset()) menu = source ? 0 : wantMenu
+    post.final.uniforms.uPulse!.value.z = 0
+    post.reset()
+  }
+
   const cbLost = (e: Event) => {
     e.preventDefault()
     lost = true
@@ -264,7 +275,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
     setView(v) {
       wantMenu = v === 'menu' ? 1 : 0
       director.view(v)
-      if (v === 'menu') champions.forEach((c) => (c.mood = 'play'))
+      if (v === 'menu') slate.home()
     },
     setInsets: (i) => director.insets(i),
     setShake: (on) => void (director.shake = on ? 1 : 0),
@@ -301,11 +312,12 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       if (quality.tick(frameMs)) configure()
       const dt = clamp(frameMs / 1000, 0, 0.05)
       const film = source
+      if (slate.turn(film, state.tick)) wipe()
       if (film) {
         alpha = film.advance(frameMs, onEvent)
         prev = film.prev
         state = film.state
-      }
+      } else if (slate.resting) prev = state = REST
       if (!state.paused || source) shared.uTime.value += dt
       const t = shared.uTime.value
       menu = damp(menu, source ? 0 : wantMenu, 4, dt)

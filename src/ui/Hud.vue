@@ -44,7 +44,21 @@ function say(el: HTMLElement | undefined, text: string, ms: number, kind = '') {
 }
 const player = (p: PlayerId, text: string, kind = '', ms = 1000) => say(words.value[p], text, ms, kind)
 
+/** Nouvelle partie : aucun mot, aucune marque de la précédente. */
+function wipe(s: GameState) {
+  tick = s.tick
+  kept.forEach((k) => k.clear())
+  rounds.value = [0, 0]
+  for (const el of [centre.value, ...words.value]) {
+    if (!el) continue
+    el.getAnimations().forEach((a) => a.cancel())
+    el.textContent = ''
+  }
+}
+
 function onEvent(e: GameEvent, s: GameState) {
+  // Le compteur du moteur recule : le premier événement du nouveau match passe avant l'image
+  if (s.tick < tick) wipe(s)
   for (const k of kept) k.onEvent(e)
   if (props.bare) return
   const p = t.value.play
@@ -89,8 +103,8 @@ function onFrame(s: GameState) {
   }
   const urgent = s.overtime ? 'over' : sec <= 5 && s.phase === 'playing' ? 'end' : ''
   if (urgent !== last && clock.value) clock.value.dataset.state = last = urgent
-  const dt = Math.max(0, s.tick - tick) * (defaultConfig.tickMs / 1000)
-  if (s.tick < tick) kept.forEach((k) => k.clear())
+  if (s.tick < tick) wipe(s)
+  const dt = (s.tick - tick) * (defaultConfig.tickMs / 1000)
   tick = s.tick
   for (const p of humans.value) {
     const c = charge.value[p], d = parry.value[p], ps = s.players[p], k = kept[p]

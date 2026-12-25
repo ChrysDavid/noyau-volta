@@ -218,6 +218,18 @@ export const makeBeginnerStrategy: StrategyFactory = makeHumanStrategy({
   hesitationMs: 450,
 })
 export const makeAverageHumanStrategy: StrategyFactory = makeChargeStrategy(1650, true, 200, 250)
+export const makeMedParryHumanStrategy: StrategyFactory = makeHumanStrategy({
+  minMs: 600,
+  maxMs: 800,
+  parry: true,
+  parryChance: 1,
+  revParryChance: 1,
+  parryErrMs: 260,
+  revParryErrMs: 260,
+  uniformParryErr: true,
+  hesitationMs: 250,
+  feintToParry: false,
+})
 export const makeIdleStrategy: StrategyFactory = () => () => []
 export const makeSpamParryStrategy: StrategyFactory = (player) => (s) =>
   s.players[player].phase === 'idle' ? [{ player, type: 'parry' }] : []

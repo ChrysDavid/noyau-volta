@@ -73,6 +73,12 @@ export class Effects {
     }
   }
 
+  reset() {
+    this.party = -1
+    this.acc = 0
+    this.p.clear()
+  }
+
   update(s: GameState, coreX: number, dt: number) {
     this.x = coreX
     this.acc += dt

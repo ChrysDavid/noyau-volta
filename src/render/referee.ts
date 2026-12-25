@@ -206,6 +206,8 @@ export class Referee {
   /** Déjà chargée ou non, on peut la faire partir d'un coup (changement d'arène, retour au menu). */
   hide() {
     this.front = false
+    this.side = 0
+    for (const s of [this.paw, this.nod, this.ears]) s.set(0)
     this.y.set(8.4)
     this.z.set(-6)
     this.x.set(0)

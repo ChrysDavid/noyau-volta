@@ -37,6 +37,10 @@ export class Echo {
     if (e.type === 'echo-fired' || e.type === 'echo-dissipated') this.burst = 1
   }
 
+  reset() {
+    this.alpha = this.flip = this.burst = this.last.ms = 0
+  }
+
   update(e: EchoState | null, dt: number) {
     this.t += dt
     this.alpha = damp(this.alpha, e ? 1 : 0, e ? 18 : 16, dt)

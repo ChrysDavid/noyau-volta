@@ -48,6 +48,10 @@ export class Shield {
     if ((e.type === 'echo-reversed' || e.type === 'echo-dissipated') && e.player === this.id) this.hit = 1
   }
 
+  reset() {
+    this.open = this.hit = 0
+  }
+
   update(p: PlayerState, dt: number) {
     const on = p.phase === 'parrying'
     this.open = damp(this.open, on ? 1 : 0, on ? 34 : 16, dt)

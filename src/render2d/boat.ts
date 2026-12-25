@@ -110,6 +110,13 @@ export class Boat {
     if (e.type === 'echo-fired') this.surge.push({ x: e.dir > 0 ? -L : L, dir: e.dir, power: 0.3 + e.power * 0.5 })
   }
 
+  reset() {
+    this.rise.fill(0)
+    this.vel.fill(0)
+    this.surge = []
+    this.danger.fill(0)
+    this.hoist.fill(0)
+  }
   update(state: GameState, x: number, dt: number, calm: boolean) {
     // Mouvement réduit : flèches, clapotis et tirets restent dessinés, mais immobiles
     if (!calm) this.t += dt

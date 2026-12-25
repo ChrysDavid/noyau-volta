@@ -28,6 +28,13 @@ export class Core {
     this.side = dir > 0 ? 0 : 1
   }
 
+  reset() {
+    this.squash.set(0)
+    this.tilt.set(0)
+    this.flash = 0
+    this.rate = 1.1
+  }
+
   update(vel: number, dt: number, calm: boolean) {
     this.t += dt
     const speed = Math.abs(vel)

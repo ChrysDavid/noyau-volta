@@ -55,6 +55,10 @@ export class Shield {
     if (e.type === 'parry-start') this.win = this.miss = 0
   }
 
+  reset() {
+    this.on = this.win = this.miss = 0
+  }
+
   update(p: PlayerState, dt: number) {
     this.t += dt
     const up = p.phase === 'parrying'
