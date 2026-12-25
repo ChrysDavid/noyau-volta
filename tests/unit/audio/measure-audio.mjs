@@ -375,8 +375,12 @@ async function runInBrowser() {
     ['feint-p1', (a) => a.onEvent({ type: 'feint', player: 1 }), 0.7],
     ['parry-start-p0', (a) => a.onEvent({ type: 'parry-start', player: 0 }), 0.9],
     ['parry-start-p1', (a) => a.onEvent({ type: 'parry-start', player: 1 }), 0.9],
-    ['parry-miss-p0', (a) => a.onEvent({ type: 'parry-miss', player: 0 }), 0.9],
-    ['parry-miss-p1', (a) => a.onEvent({ type: 'parry-miss', player: 1 }), 0.9],
+    ['parry-miss-early-p0', (a) => a.onEvent({ type: 'parry-miss', player: 0, timing: 'early' }), 0.6],
+    ['parry-miss-late-p0', (a) => a.onEvent({ type: 'parry-miss', player: 0, timing: 'late' }), 0.7],
+    ['parry-miss-none-p0', (a) => a.onEvent({ type: 'parry-miss', player: 0, timing: 'none' }), 0.6],
+    ['parry-miss-early-p1', (a) => a.onEvent({ type: 'parry-miss', player: 1, timing: 'early' }), 0.6],
+    ['parry-miss-late-p1', (a) => a.onEvent({ type: 'parry-miss', player: 1, timing: 'late' }), 0.7],
+    ['parry-miss-none-p1', (a) => a.onEvent({ type: 'parry-miss', player: 1, timing: 'none' }), 0.6],
     ['echo-scheduled-p0', (a) => a.onEvent({ type: 'echo-scheduled', player: 0, dir: 1 }), 1.2],
     ['echo-scheduled-p1', (a) => a.onEvent({ type: 'echo-scheduled', player: 1, dir: -1 }), 1.2],
     ['echo-refused-p0', (a) => a.onEvent({ type: 'echo-refused', player: 0 }), 0.6],
@@ -425,11 +429,17 @@ async function runInBrowser() {
     )
   }
 
-  // 3. Tic-tac d'écho
+  // 3. Rythme d'écho en trois temps (toc, toc, TING) et écho renversé (900 ms)
   results.push(
-    await renderTimeline('echo-tick', 1.6, seed++, { category: 'loop', continuous: true }, 40, (a, t) => {
-      const rem = Math.max(50, 1500 - t * 1000)
-      a.update(mkState({ echo: { owner: 0, dir: 1, target: 1, remainingMs: rem, totalMs: 1500, power: 0.9, reversed: false } }))
+    await renderTimeline('echo-cues-full', 1.65, seed++, { category: 'loop', continuous: true }, 20, (a, t, i) => {
+      const rem = Math.max(0, 1500 - t * 1000)
+      a.update(mkState({ tick: i, echo: { owner: 0, dir: 1, target: 1, remainingMs: rem, totalMs: 1500, power: 0.9, reversed: false } }))
+    }),
+  )
+  results.push(
+    await renderTimeline('echo-cues-reversed', 1.1, seed++, { category: 'loop', continuous: true }, 20, (a, t, i) => {
+      const rem = Math.max(0, 900 - t * 1000)
+      a.update(mkState({ tick: i, echo: { owner: 0, dir: -1, target: 0, remainingMs: rem, totalMs: 900, power: 0.45, reversed: true } }))
     }),
   )
 
@@ -557,6 +567,9 @@ async function runInBrowser() {
     'round-over (Terre vs Eau)': spectralDiff(byName['round-over-p0'], byName['round-over-p1']),
     'match-over (Terre vs Eau)': spectralDiff(byName['match-over-p0'], byName['match-over-p1']),
     'charge-loop (Terre vs Eau)': spectralDiff(byName['charge-loop-p0'], byName['charge-loop-p1']),
+    'parry-miss (early vs late)': spectralDiff(byName['parry-miss-early-p0'], byName['parry-miss-late-p0']),
+    'parry-miss (early vs none)': spectralDiff(byName['parry-miss-early-p0'], byName['parry-miss-none-p0']),
+    'parry-miss (late vs none)': spectralDiff(byName['parry-miss-late-p0'], byName['parry-miss-none-p0']),
     'ambience (vonkoro vs bassam)': spectralDiff(byName['ambience-vonkoro'], byName['ambience-bassam']),
     'ambience (vonkoro vs ebrie)': spectralDiff(byName['ambience-vonkoro'], byName['ambience-ebrie']),
     'ambience (bassam vs ebrie)': spectralDiff(byName['ambience-bassam'], byName['ambience-ebrie']),

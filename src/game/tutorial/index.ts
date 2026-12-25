@@ -3,28 +3,51 @@ import { defaultConfig, type GameConfig } from '@/contracts/config'
 import type { TutorialEngine, TutorialHint, TutorialStage } from '@/contracts/tutorial'
 import { createEngine } from '@/game/core'
 
-const TUTORIAL_CONFIG: GameConfig = {
-  ...defaultConfig,
-  countdownMs: 0,
+type AssistTier = 0 | 1 | 2
+
+const MAX_TUTORIAL_PARRY_MS = 450
+
+function makeTutorialConfig(tier: AssistTier): GameConfig {
+  const baseActiveMs = defaultConfig.parry.activeMs
+  const baseEchoDelayMs = defaultConfig.echo.delayMs
+  const activeMs =
+    tier === 0
+      ? baseActiveMs
+      : tier === 1
+        ? Math.min(MAX_TUTORIAL_PARRY_MS, Math.round(baseActiveMs + 75))
+        : Math.min(MAX_TUTORIAL_PARRY_MS, Math.max(baseActiveMs, MAX_TUTORIAL_PARRY_MS))
+  const delayMs =
+    tier === 0 ? baseEchoDelayMs : tier === 1 ? baseEchoDelayMs + 350 : baseEchoDelayMs + 700
+
+  return {
+    ...defaultConfig,
+    countdownMs: 0,
+    parry: {
+      ...defaultConfig.parry,
+      activeMs,
+    },
+    echo: {
+      ...defaultConfig.echo,
+      delayMs,
+    },
+  }
 }
 
-const TICK_MS = TUTORIAL_CONFIG.tickMs
+const TICK_MS = defaultConfig.tickMs
 const msToTicks = (ms: number): number => Math.max(1, Math.round(ms / TICK_MS))
 
 const PUSH_MIN_MS = 600
 const SUCCESS_TICKS = msToTicks(700)
-const FEEDBACK_TICKS = msToTicks(1100)
+/** Au moins 1100 ms pleines de lisibilité (+1 pas pour couvrir la borne exacte). */
+const FEEDBACK_TICKS = Math.ceil(1100 / TICK_MS) + 1
 
 const OPP_INITIAL_DELAY_TICKS = msToTicks(400)
-const OPP_RETRY_DELAY_TICKS = msToTicks(900)
-const OPP_RETRY_ASSIST_DELAY_TICKS = msToTicks(1100)
-const OPP_CHARGE_TICKS = msToTicks(1650)
-const OPP_CHARGE_ASSIST_TICKS = msToTicks(2200)
+/** Laisse la fenêtre parry.lateMs expirer pour conserver un timing 'late' exact, tout en repartant bien sous 2 s. */
+const oppRetryDelayTicks = (): number => Math.min(msToTicks(1000), msToTicks(defaultConfig.parry.lateMs) + 1)
+const oppChargeTicks = (): number => msToTicks(defaultConfig.charge.echoMs)
 
-/** Fenêtre 'parry-now' en pas restants avant impact (moteur : parade active 300 ms = 18 pas). */
-const PARRY_NOW_TICKS = 17
-const PARRY_NOW_ASSIST_TICKS = 18
-const MAX_PARRY_MISSES = 4
+/** Petite avance (ms) avant le dernier temps de cueMs pour absorber le temps de réaction (0..180 ms garantis). */
+const PARRY_NOW_LEAD_MS = 70
 
 const IDLE_RECENTER_POS = 0.6
 const IDLE_RECENTER_TIME_MS = 6000
@@ -43,7 +66,9 @@ const BLOCKED_EVENTS: ReadonlySet<GameEvent['type']> = new Set([
 type OppPhase = 'delay' | 'charging' | 'waiting-echo' | 'done'
 
 export function createTutorial(): TutorialEngine {
-  const inner = createEngine(TUTORIAL_CONFIG)
+  let innerTier: AssistTier = 0
+  let currentConfig: GameConfig = makeTutorialConfig(0)
+  let inner = createEngine(currentConfig)
 
   let started = false
   let tick = 0
@@ -61,6 +86,7 @@ export function createTutorial(): TutorialEngine {
   let oppPhase: OppPhase = 'delay'
   let oppTimer = 0
   let hadEarlyParry = false
+  let ticksSinceEchoHit = Infinity
 
   let currentState: GameState = inner.state
 
@@ -111,11 +137,26 @@ export function createTutorial(): TutorialEngine {
     currentState = buildState()
   }
 
+  const rebuildInner = (tier: AssistTier): void => {
+    const wasPaused = inner.state.paused
+    innerTier = tier
+    currentConfig = makeTutorialConfig(tier)
+    inner = createEngine(currentConfig)
+    if (started) {
+      inner.start()
+      if (wasPaused && stage !== 'done') inner.pause()
+    }
+    ticksSinceEchoHit = Infinity
+  }
+
   const recenterInner = (): void => {
     const wasPaused = inner.state.paused
     inner.start()
     if (wasPaused && stage !== 'done') inner.pause()
+    ticksSinceEchoHit = Infinity
   }
+
+  const targetTierForMisses = (): AssistTier => (misses >= 4 ? 2 : misses >= 2 ? 1 : 0)
 
   const enterStage = (next: TutorialStage, resetInner: boolean): void => {
     stage = next
@@ -124,19 +165,22 @@ export function createTutorial(): TutorialEngine {
     feedbackTimer = 0
     waitingEchoFire = false
     hadEarlyParry = false
+    ticksSinceEchoHit = Infinity
 
     if (next === 'push' || next === 'echo') {
       hint = 'press'
       feedbackHint = 'press'
       oppPhase = 'done'
       oppTimer = 0
-      if (resetInner && started) recenterInner()
+      if (innerTier !== 0) rebuildInner(0)
+      else if (resetInner && started) recenterInner()
     } else if (next === 'parry') {
       hint = 'get-ready'
       feedbackHint = 'get-ready'
       oppPhase = 'delay'
       oppTimer = OPP_INITIAL_DELAY_TICKS
-      if (resetInner && started) recenterInner()
+      if (innerTier !== 0) rebuildInner(0)
+      else if (resetInner && started) recenterInner()
     } else {
       hint = 'success'
       feedbackHint = 'success'
@@ -162,9 +206,17 @@ export function createTutorial(): TutorialEngine {
   }
 
   const setFeedback = (h: TutorialHint): void => {
+    if (feedbackTimer > 0 && feedbackHint !== h) return
     feedbackHint = h
     feedbackTimer = FEEDBACK_TICKS
     hint = h
+  }
+
+  const parryNowThresholdMs = (): number => {
+    const cues = defaultConfig.parry.cueMs
+    const lastCueMs = cues.length > 0 ? Math.min(...cues) : 200
+    // Toujours dans la fenêtre active du moteur (marge d'au moins un demi-pas) pour garantir 0..180 ms de réaction
+    return Math.min(currentConfig.parry.activeMs - TICK_MS * 0.5, lastCueMs + PARRY_NOW_LEAD_MS)
   }
 
   const refreshHint = (): void => {
@@ -204,23 +256,25 @@ export function createTutorial(): TutorialEngine {
     }
 
     // stage === 'parry'
+    if (feedbackTimer > 0) {
+      hint = feedbackHint
+      return
+    }
     const echo = s.echo
     if (oppPhase === 'waiting-echo' && echo !== null && echo.target === 0) {
-      const remTicks = Math.round(echo.remainingMs / TICK_MS)
-      const windowTicks = misses >= 2 ? PARRY_NOW_ASSIST_TICKS : PARRY_NOW_TICKS
-      if (remTicks <= windowTicks && p0.phase !== 'recovering' && p0.phase !== 'stunned') {
+      if (
+        echo.remainingMs <= parryNowThresholdMs() &&
+        p0.phase !== 'recovering' &&
+        p0.phase !== 'stunned'
+      ) {
         hint = 'parry-now'
-        return
-      }
-      if (feedbackTimer > 0) {
-        hint = feedbackHint
         return
       }
       hint = 'get-ready'
       return
     }
 
-    hint = feedbackTimer > 0 ? feedbackHint : 'get-ready'
+    hint = 'get-ready'
   }
 
   const maybeRecenter = (): void => {
@@ -248,6 +302,10 @@ export function createTutorial(): TutorialEngine {
     const busyParry = stage === 'parry' && (oppPhase === 'charging' || oppPhase === 'waiting-echo')
     if (busyEcho || busyParry) return
 
+    // Préserve la fenêtre parry.lateMs et toute parade en cours avant tout recentrage préventif
+    const lateTicks = msToTicks(defaultConfig.parry.lateMs)
+    if (p0.phase === 'parrying' || ticksSinceEchoHit <= lateTicks) return
+
     // Recentrage préventif quand le joueur est libre et qu'aucun écho n'est en vol
     if (
       s.echo === null &&
@@ -271,7 +329,11 @@ export function createTutorial(): TutorialEngine {
   const start = (): void => {
     started = true
     tick = 0
-    inner.start()
+    if (innerTier !== 0) {
+      rebuildInner(0)
+    } else {
+      inner.start()
+    }
     enterStage('push', false)
   }
 
@@ -304,6 +366,7 @@ export function createTutorial(): TutorialEngine {
     if (!started || inner.state.paused || stage === 'done') return []
 
     tick += 1
+    if (ticksSinceEchoHit < Infinity) ticksSinceEchoHit += 1
 
     const prevState = inner.state
     const prevP0 = prevState.players[0]
@@ -319,15 +382,22 @@ export function createTutorial(): TutorialEngine {
       const p1 = prevState.players[1]
       if (oppPhase === 'delay') {
         if (oppTimer > 0) oppTimer -= 1
-        if (oppTimer <= 0 && prevState.echo === null && p1.phase === 'idle') {
-          // Recentrage propre avant un nouvel essai si le noyau est décalé
+        if (oppTimer <= 0 && prevState.echo === null && p1.phase === 'idle' && prevP0.phase !== 'parrying') {
+          // Applique le palier d'aide ou recentre proprement avant le nouvel essai
+          const nextTier = targetTierForMisses()
           const absPos = Math.abs(prevState.core.position)
-          if ((absPos > 0.3 && prevP0.phase === 'idle') || (absPos > 0.55 && prevP0.phase !== 'charging')) {
+          if (innerTier !== nextTier) {
+            rebuildInner(nextTier)
+          } else if (
+            (absPos > 0.3 && prevP0.phase !== 'charging') ||
+            absPos > 0.55 ||
+            prevState.roundRemainingMs <= 8000
+          ) {
             recenterInner()
           }
           combined.push({ player: 1, type: 'chargeStart' })
           oppPhase = 'charging'
-          oppTimer = misses >= 2 ? OPP_CHARGE_ASSIST_TICKS : OPP_CHARGE_TICKS
+          oppTimer = oppChargeTicks()
           hadEarlyParry = false
         }
       } else if (oppPhase === 'charging') {
@@ -335,8 +405,8 @@ export function createTutorial(): TutorialEngine {
           oppPhase = 'delay'
           oppTimer = OPP_INITIAL_DELAY_TICKS
         } else {
-          oppTimer -= 1
-          if (oppTimer <= 0) {
+          if (oppTimer > 0) oppTimer -= 1
+          if (oppTimer <= 0 && p1.echoArmed) {
             combined.push({ player: 1, type: 'chargeRelease' })
           }
         }
@@ -411,22 +481,25 @@ export function createTutorial(): TutorialEngine {
           oppPhase = 'delay'
           oppTimer = OPP_INITIAL_DELAY_TICKS
         } else if (e.type === 'parry-miss' && e.player === 0) {
-          if (oppPhase === 'charging' || oppPhase === 'waiting-echo') {
+          if (e.timing === 'early') {
             hadEarlyParry = true
             setFeedback('too-early')
+          } else if (e.timing === 'late') {
+            setFeedback('too-late')
           }
         } else if (e.type === 'echo-reversed' && e.player === 0) {
           triggerSuccess()
         } else if (e.type === 'echo-fired' && e.dir === -1 && oppPhase === 'waiting-echo') {
           misses += 1
-          if (misses >= MAX_PARRY_MISSES) {
-            triggerSuccess()
-          } else {
-            setFeedback(hadEarlyParry ? 'too-early' : 'too-late')
-            oppPhase = 'delay'
-            oppTimer = misses >= 2 ? OPP_RETRY_ASSIST_DELAY_TICKS : OPP_RETRY_DELAY_TICKS
-            hadEarlyParry = false
+          ticksSinceEchoHit = 0
+          // Ne jamais valider sans vraie parade réussie ; ne rien faire compte comme too-late
+          if (feedbackTimer === 0) {
+            const curP0 = inner.state.players[0]
+            setFeedback(hadEarlyParry && curP0.phase === 'recovering' ? 'too-early' : 'too-late')
           }
+          oppPhase = 'delay'
+          oppTimer = oppRetryDelayTicks()
+          hadEarlyParry = false
         }
       }
     }

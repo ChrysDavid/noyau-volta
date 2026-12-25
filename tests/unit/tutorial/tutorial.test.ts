@@ -106,15 +106,15 @@ describe('createTutorial', () => {
     expect(tut.stage).toBe('parry')
     expect(tut.hint).toBe('get-ready')
 
-    // Étape 3 : parry avec temps de réaction humain de 250 ms après 'parry-now'
+    // Étape 3 : parry avec réaction humaine de 180 ms après 'parry-now'
     const waitParryNow = advanceUntil(tut, () => tut.hint === 'parry-now', 500)
     allEvents.push(...waitParryNow.events)
     expect(tut.hint).toBe('parry-now')
     expect(tut.state.echo).not.toBeNull()
     expect(tut.state.echo?.target).toBe(0)
 
-    // Simule 250 ms de réaction humaine
-    allEvents.push(...stepMany(tut, msToTicks(250)))
+    // Simule 180 ms de réaction humaine
+    allEvents.push(...stepMany(tut, msToTicks(180)))
     allEvents.push(...tut.step([{ player: 0, type: 'parry' }]))
 
     const waitReversed = advanceUntil(tut, () => tut.hint === 'success', 50)
@@ -150,18 +150,29 @@ describe('createTutorial', () => {
     expect(tut.state.tick).toBe(finalTick)
   })
 
-  it('parade immédiate dès parry-now (0 ms) réussit aussi', () => {
-    const tut = createTutorial()
-    tut.start()
-    tut.skip() // -> echo
-    tut.skip() // -> parry
+  it('parry-now apparaît au 3e temps de cueMs (petite avance) et tout appui de 0 à 180 ms réussit', () => {
+    const lastCueMs = Math.min(...defaultConfig.parry.cueMs)
+    for (const reactionMs of [0, 60, 120, 180]) {
+      const tut = createTutorial()
+      tut.start()
+      tut.skip() // -> echo
+      tut.skip() // -> parry
 
-    advanceUntil(tut, () => tut.hint === 'parry-now', 500)
-    expect(tut.hint).toBe('parry-now')
-    tut.step([{ player: 0, type: 'parry' }])
-    const res = advanceUntil(tut, () => tut.hint === 'success', 40)
-    expect(tut.hint).toBe('success')
-    expect(res.events.some((e) => e.type === 'echo-reversed' && e.player === 0)).toBe(true)
+      // Avant parry-now : toujours get-ready
+      const beforeNow = advanceUntil(tut, () => tut.hint === 'parry-now', 500)
+      expect(tut.hint).toBe('parry-now')
+      expect(beforeNow.ticks).toBeGreaterThan(0)
+      const shownAtRemMs = tut.state.echo?.remainingMs ?? 0
+      expect(shownAtRemMs).toBeGreaterThanOrEqual(lastCueMs)
+      expect(shownAtRemMs).toBeLessThanOrEqual(defaultConfig.parry.activeMs)
+
+      if (reactionMs > 0) stepMany(tut, msToTicks(reactionMs))
+      const parryEv = tut.step([{ player: 0, type: 'parry' }])
+      const res = advanceUntil(tut, () => tut.hint === 'success', 40)
+      const all = [...parryEv, ...res.events]
+      expect(tut.hint, `reaction ${reactionMs} ms`).toBe('success')
+      expect(all.some((e) => e.type === 'echo-reversed' && e.player === 0), `reaction ${reactionMs} ms`).toBe(true)
+    }
   })
 
   it('joueur qui relâche trop tôt en push : hint too-short puis nouvel essai aussitôt', () => {
@@ -214,62 +225,141 @@ describe('createTutorial', () => {
     expect(tut.hint).toBe('success')
   })
 
-  it('parade trop tôt (too-early), trop tard (too-late), aide élargie après 2 échecs, validation après 4', () => {
+  it('12 échecs trop tôt puis réussite : jamais validé avant, too-early >= 1100 ms, aide croissante à 2 et 4 (fenêtre <= 450 ms)', () => {
     const tut = createTutorial()
     tut.start()
     tut.skip() // -> echo
     tut.skip() // -> parry
     expect(tut.stage).toBe('parry')
 
-    // Mesure la durée de charge de l'adversaire avant 2 échecs
-    advanceUntil(tut, () => tut.state.players[1].phase === 'charging', 100)
-    const chargeNormal = advanceUntil(tut, () => tut.state.echo !== null, 200)
+    const echoTotals: number[] = []
+    const parryDurations: number[] = []
+    const retryDelaysMs: number[] = []
 
-    // Essai 1 : pare beaucoup trop tôt (dès que l'écho est lancé, 1500 ms avant impact)
-    // Mais à ~500 ms avant impact pour que parry-miss survienne avant parry-now et verrouille en recovery
-    advanceUntil(tut, () => (tut.state.echo?.remainingMs ?? 9999) <= 450, 120)
+    for (let attempt = 0; attempt < 12; attempt++) {
+      // Attend le lancement de l'écho adverse
+      advanceUntil(tut, () => tut.state.echo !== null && tut.state.echo.target === 0, 500)
+      expect(tut.stage).toBe('parry')
+      echoTotals.push(tut.state.echo!.totalMs)
+
+      // Attend que l'écho approche puis pare trop tôt (vers 850 ms restants, toujours hors fenêtre <= 450 ms)
+      advanceUntil(tut, () => (tut.state.echo?.remainingMs ?? 9999) <= 850, 200)
+      tut.step([{ player: 0, type: 'parry' }])
+      expect(tut.state.players[0].phase).toBe('parrying')
+      parryDurations.push(tut.state.players[0].phaseDurationMs)
+      expect(tut.state.players[0].phaseDurationMs).toBeLessThanOrEqual(450)
+
+      // Attend parry-miss (timing: 'early') et vérifie que too-early reste lisible >= 1100 ms sans remplacement
+      let sawEarlyMiss = false
+      let earlyTicks = 0
+      let earlyBroken = false
+      let hitTick = -1
+      let nextStartTick = -1
+
+      for (let i = 0; i < 400; i++) {
+        const ev = tut.step([])
+        if (ev.some((e) => e.type === 'parry-miss' && e.player === 0 && e.timing === 'early')) {
+          sawEarlyMiss = true
+          expect(tut.hint).toBe('too-early')
+        }
+        if (sawEarlyMiss && earlyTicks * TICK_MS < 1100) {
+          if (tut.hint !== 'too-early') earlyBroken = true
+          earlyTicks++
+        }
+        if (ev.some((e) => e.type === 'echo-fired' && e.dir === -1)) {
+          hitTick = tut.state.tick
+        }
+        if (hitTick >= 0 && nextStartTick < 0 && tut.state.players[1].phase === 'charging') {
+          nextStartTick = tut.state.tick
+        }
+        if (hitTick >= 0 && nextStartTick >= 0 && earlyTicks * TICK_MS >= 1100) break
+      }
+
+      expect(sawEarlyMiss, `essai ${attempt + 1}`).toBe(true)
+      expect(earlyBroken, `too-early remplacé avant 1100 ms à l'essai ${attempt + 1}`).toBe(false)
+      expect(tut.stage, `ne doit jamais valider à l'essai ${attempt + 1}`).toBe('parry')
+      expect(tut.misses).toBe(attempt + 1)
+      expect(nextStartTick).toBeGreaterThan(hitTick)
+      retryDelaysMs.push((nextStartTick - hitTick) * TICK_MS)
+    }
+
+    // Jamais validé après 12 échecs
+    expect(tut.stage).toBe('parry')
+    expect(tut.misses).toBe(12)
+
+    // Aide croissante : plus de temps de préparation à l'écho après 2 puis 4 échecs
+    expect(echoTotals[0]).toBe(defaultConfig.echo.delayMs)
+    expect(echoTotals[2]!).toBeGreaterThan(echoTotals[0]!)
+    expect(echoTotals[4]!).toBeGreaterThan(echoTotals[2]!)
+
+    // Fenêtre de parade agrandie au plus tard à l'échec 4, jamais > 450 ms
+    expect(parryDurations[0]).toBe(defaultConfig.parry.activeMs)
+    expect(parryDurations[4]!).toBeGreaterThan(parryDurations[0]!)
+    expect(Math.max(...parryDurations)).toBeLessThanOrEqual(450)
+
+    // Chaque nouvel essai repart en moins de 2 s
+    for (const d of retryDelaysMs) expect(d).toBeLessThan(2000)
+
+    // 13e essai : vraie parade réussie -> valide enfin l'étape !
+    advanceUntil(tut, () => tut.hint === 'parry-now', 600)
+    expect(tut.hint).toBe('parry-now')
     tut.step([{ player: 0, type: 'parry' }])
-    const earlyMiss = advanceUntil(tut, () => tut.misses === 1, 100)
-    expect(earlyMiss.events.some((e) => e.type === 'parry-miss' && e.player === 0)).toBe(true)
-    expect(tut.hint).toBe('too-early')
-    expect(tut.misses).toBe(1)
-
-    // Essai 2 : ne pare pas (ou trop tard) -> too-late
-    let normalParryNowRemMs = 0
-    advanceUntil(tut, () => {
-      if (tut.hint === 'parry-now' && normalParryNowRemMs === 0) {
-        normalParryNowRemMs = tut.state.echo?.remainingMs ?? 0
-      }
-      return tut.misses === 2
-    }, 500)
-    expect(tut.hint).toBe('too-late')
-    expect(tut.misses).toBe(2)
-
-    // Après 2 échecs : annonce allongée (charge plus longue) et fenêtre parry-now élargie sans changer les règles moteur
-    advanceUntil(tut, () => tut.state.players[1].phase === 'charging', 200)
-    const chargeAssist = advanceUntil(tut, () => tut.state.echo !== null, 250)
-    expect(chargeAssist.ticks).toBeGreaterThan(chargeNormal.ticks)
-    // Les règles moteur ne changent pas : délai d'écho toujours 1500 ms
-    expect(tut.state.echo?.totalMs).toBe(defaultConfig.echo.delayMs)
-
-    let assistParryNowRemMs = 0
-    advanceUntil(tut, () => {
-      if (tut.hint === 'parry-now' && assistParryNowRemMs === 0) {
-        assistParryNowRemMs = tut.state.echo?.remainingMs ?? 0
-      }
-      return tut.misses === 3
-    }, 500)
-    expect(assistParryNowRemMs).toBeGreaterThan(normalParryNowRemMs)
-    expect(assistParryNowRemMs).toBeLessThanOrEqual(defaultConfig.parry.activeMs)
-    expect(tut.misses).toBe(3)
-
-    // Essai 4 raté -> étape validée automatiquement pour ne bloquer personne
-    advanceUntil(tut, () => tut.hint === 'success', 500)
-    expect(tut.hint).toBe('success')
+    const rev = advanceUntil(tut, () => tut.hint === 'success', 40)
+    expect(rev.events.some((e) => e.type === 'echo-reversed' && e.player === 0)).toBe(true)
     advanceUntil(tut, () => tut.stage === 'done', 100)
     expect(tut.stage).toBe('done')
     expect(tut.state.phase).toBe('match-over')
     expect(tut.state.matchWinner).toBe(0)
+  })
+
+  it('12 échecs trop tard (parade tardive via timing: late et inaction) : jamais validé, too-late >= 1100 ms, repart < 2 s', () => {
+    const tut = createTutorial()
+    tut.start()
+    tut.skip() // -> echo
+    tut.skip() // -> parry
+
+    for (let attempt = 0; attempt < 12; attempt++) {
+      // Laisse l'écho frapper (ne pare pas pendant la fenêtre)
+      let hitTick = -1
+      const waitHit = advanceUntil(tut, () => tut.misses === attempt + 1, 600)
+      expect(waitHit.events.some((e) => e.type === 'echo-fired' && e.dir === -1)).toBe(true)
+      hitTick = tut.state.tick
+      expect(tut.stage).toBe('parry')
+      expect(tut.hint).toBe('too-late')
+
+      // Sur les essais pairs, appuie trop tard (~120 ms après l'impact) pour vérifier timing === 'late'
+      const pressLate = attempt % 2 === 0
+      let sawLateTiming = false
+      let lateTicks = 1
+      let lateBroken = false
+      let nextStartTick = -1
+      const pressAt = msToTicks(120)
+
+      for (let i = 1; i < 200; i++) {
+        const actions: PlayerAction[] = pressLate && i === pressAt ? [{ player: 0, type: 'parry' }] : []
+        const ev = tut.step(actions)
+        if (ev.some((e) => e.type === 'parry-miss' && e.player === 0 && e.timing === 'late')) {
+          sawLateTiming = true
+        }
+        if (lateTicks * TICK_MS < 1100) {
+          if (tut.hint !== 'too-late') lateBroken = true
+          lateTicks++
+        }
+        if (nextStartTick < 0 && tut.state.players[1].phase === 'charging') {
+          nextStartTick = tut.state.tick
+        }
+        if (nextStartTick >= 0 && lateTicks * TICK_MS >= 1100 && (!pressLate || sawLateTiming)) break
+      }
+
+      if (pressLate) expect(sawLateTiming, `essai ${attempt + 1}`).toBe(true)
+      expect(lateBroken, `too-late remplacé avant 1100 ms à l'essai ${attempt + 1}`).toBe(false)
+      expect(nextStartTick).toBeGreaterThan(hitTick)
+      expect((nextStartTick - hitTick) * TICK_MS).toBeLessThan(2000)
+      expect(tut.stage).toBe('parry')
+    }
+
+    expect(tut.misses).toBe(12)
+    expect(tut.stage).toBe('parry')
   })
 
   it('joueur inactif 60 s : jamais bloqué, jamais pénalisé, hint reste press, puis peut jouer normalement', () => {
@@ -293,6 +383,32 @@ describe('createTutorial', () => {
     // Peut encore réussir l'étape juste après 60 s d'inactivité
     doPush(tut, 700)
     expect(tut.hint).toBe('success')
+  })
+
+  it('ne rien faire 60 s à l’étape parry : jamais validé ni perdu, compte comme too-late, reste jouable ensuite', () => {
+    const tut = createTutorial()
+    tut.start()
+    tut.skip() // -> echo
+    tut.skip() // -> parry
+
+    const ticks60s = msToTicks(60_000)
+    let sawTooLate = false
+    for (let i = 0; i < ticks60s; i++) {
+      const ev = tut.step([])
+      expect(tut.stage).toBe('parry')
+      expect(tut.state.phase).toBe('playing')
+      expect(Math.abs(tut.state.core.position)).toBeLessThan(1)
+      expect(ev.some((e) => e.type === 'match-over' || e.type === 'round-over')).toBe(false)
+      if (tut.hint === 'too-late') sawTooLate = true
+    }
+    expect(sawTooLate).toBe(true)
+    expect(tut.misses).toBeGreaterThanOrEqual(10)
+
+    // Toujours possible de réussir ou de passer via skip()
+    advanceUntil(tut, () => tut.hint === 'parry-now', 600)
+    tut.step([{ player: 0, type: 'parry' }])
+    advanceUntil(tut, () => tut.stage === 'done', 120)
+    expect(tut.stage).toBe('done')
   })
 
   it('clics frénétiques : jamais de défaite, noyau recentré avant le bord, aucun match-over émis', () => {
@@ -365,6 +481,55 @@ describe('createTutorial', () => {
     expect(tut.hint).toBe('parry-now')
     tut.step([{ player: 0, type: 'parry' }])
     advanceUntil(tut, () => tut.hint === 'success', 40)
+    expect(tut.hint).toBe('success')
+  })
+
+  it('pause pendant l’écho : fige l’écho en vol, reprend sans perte et permet de réussir la parade', () => {
+    const tut = createTutorial()
+    tut.start()
+    tut.skip() // -> echo
+
+    // Pause pendant l'écho du joueur à l'étape echo
+    doPush(tut, 1550)
+    expect(tut.hint).toBe('watch')
+    expect(tut.state.echo).not.toBeNull()
+    const echoRemP0 = tut.state.echo!.remainingMs
+    const tickP0 = tut.state.tick
+
+    tut.pause()
+    expect(tut.state.paused).toBe(true)
+    expect(stepMany(tut, 30)).toEqual([])
+    expect(tut.state.tick).toBe(tickP0)
+    expect(tut.state.echo?.remainingMs).toBe(echoRemP0)
+    expect(tut.hint).toBe('watch')
+
+    tut.resume()
+    advanceUntil(tut, () => tut.stage === 'parry', 250)
+    expect(tut.stage).toBe('parry')
+
+    // Pause pendant l'écho adverse à l'étape parry (mi-parcours vers ~700 ms)
+    advanceUntil(tut, () => tut.state.echo !== null && tut.state.echo.remainingMs <= 700, 500)
+    expect(tut.state.echo).not.toBeNull()
+    expect(tut.hint).toBe('get-ready')
+    const remBeforePause = tut.state.echo!.remainingMs
+    const tickBeforePause = tut.state.tick
+
+    tut.pause()
+    expect(tut.state.paused).toBe(true)
+    expect(stepMany(tut, 60)).toEqual([])
+    expect(tut.state.tick).toBe(tickBeforePause)
+    expect(tut.state.echo?.remainingMs).toBe(remBeforePause)
+
+    tut.resume()
+    expect(tut.state.paused).toBe(false)
+    expect(tut.state.echo?.remainingMs).toBe(remBeforePause)
+
+    // L'écho reprend jusqu'à parry-now et peut être paré proprement
+    advanceUntil(tut, () => tut.hint === 'parry-now', 120)
+    expect(tut.hint).toBe('parry-now')
+    tut.step([{ player: 0, type: 'parry' }])
+    const res = advanceUntil(tut, () => tut.hint === 'success', 40)
+    expect(res.events.some((e) => e.type === 'echo-reversed' && e.player === 0)).toBe(true)
     expect(tut.hint).toBe('success')
   })
 

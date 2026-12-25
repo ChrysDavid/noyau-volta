@@ -1,4 +1,5 @@
-import type { ArenaId, AudioEngine, GameEvent, GameState, PlayerId } from '@/contracts'
+import type { ArenaId, AudioEngine, GameEvent, GameState, ParryTiming, PlayerId } from '@/contracts'
+import { defaultConfig } from '@/contracts/config'
 
 /** Nombre maximal de voix ponctuelles simultanées. */
 export const MAX_VOICES = 32
@@ -62,6 +63,17 @@ interface Ambience {
   nextSpark: number
 }
 
+interface EchoCueTracker {
+  key: string
+  round: number
+  lastTick: number
+  prevRem: number
+  fired: Set<number>
+}
+
+/** Tolérance maximale (ms) pour jouer un repère sans jamais le déclencher en retard après reprise. */
+const MAX_CUE_LATE_MS = 60
+
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
 const playerPan = (p: PlayerId) => (p === 0 ? -0.6 : 0.6)
 const MIN_GAIN = 0.0001
@@ -82,8 +94,8 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
   const retiring = new Set<Resource>()
   const loops: [ChargeLoop | null, ChargeLoop | null] = [null, null]
   let ambience: Ambience | null = null
-  let nextTick = 0
-  let tickParity = 0
+  let echoCue: EchoCueTracker | null = null
+  let cueAfterPause = false
   let nextTension = 0
   let tensionStep = 0
   let tensionActive = false
@@ -415,21 +427,86 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     }
   }
 
-  // ───────────── Tic-tac d'écho ─────────────
-  function updateTick(state: GameState) {
+  // ───────────── Rythme d'écho en trois temps (toc, toc, TING) ─────────────
+  function playEchoCue(isFinal: boolean, target: PlayerId) {
+    const pan = playerPan(target)
+    if (!isFinal) {
+      // Deux premiers temps (« toc, toc ») : courts, secs et strictement identiques
+      tone({ type: 'triangle', f0: 520, f1: 390, dur: 0.048, gain: 0.22, attack: 0.005, lp: 1800, pan, priority: true })
+      tone({ type: 'sine', f0: 1040, f1: 780, dur: 0.028, gain: 0.1, attack: 0.004, pan, priority: true })
+    } else {
+      // Troisième temps (« TING ») : nettement plus aigu et brillant, signal de parade
+      tone({ type: 'sine', f0: 1567.98, dur: 0.16, gain: 0.26, attack: 0.004, pan, priority: true })
+      tone({ type: 'triangle', f0: 3135.96, dur: 0.12, gain: 0.13, attack: 0.004, lp: 6500, pan, priority: true })
+      tone({ type: 'sine', f0: 2349.32, dur: 0.09, gain: 0.09, attack: 0.004, pan, priority: true })
+    }
+  }
+
+  function updateEchoCues(state: GameState) {
     const e = state.echo
-    if (!e || state.phase !== 'playing' || state.paused || silent()) {
-      nextTick = 0
+    if (!e || state.phase !== 'playing') {
+      echoCue = null
+      cueAfterPause = false
       return
     }
-    const t = now()
-    if (t < nextTick) return
-    const frac = clamp01(e.remainingMs / Math.max(1, e.totalMs))
-    const urgency = 1 - frac
-    const base = (tickParity ? 980 : 1420) * (e.reversed ? 1.22 : 1) * (1 + urgency * 0.45)
-    tone({ type: 'square', f0: base, f1: base * 0.82, dur: 0.038, gain: 0.08 + urgency * 0.07, lp: 2800, attack: 0.004 })
-    tickParity ^= 1
-    nextTick = t + 0.075 + 0.34 * frac
+
+    const cues = [...defaultConfig.parry.cueMs].sort((a, b) => b - a)
+    if (cues.length === 0) return
+
+    const key = `${e.owner}:${e.target}:${e.reversed ? 1 : 0}:${e.totalMs}`
+    const isNew =
+      !echoCue ||
+      echoCue.key !== key ||
+      echoCue.round !== state.round ||
+      state.tick < echoCue.lastTick ||
+      e.remainingMs > echoCue.prevRem
+
+    if (isNew) {
+      const fired = new Set<number>()
+      // Ignore les seuils déjà strictement passés à l'apparition (ex. 1000 ms sur un écho renversé de 900 ms)
+      for (let i = 0; i < cues.length; i++) {
+        if (e.remainingMs < cues[i]!) fired.add(i)
+      }
+      echoCue = { key, round: state.round, lastTick: state.tick, prevRem: e.remainingMs, fired }
+      cueAfterPause = false
+    }
+
+    const tracker = echoCue!
+    const jumpMs = tracker.prevRem - e.remainingMs
+
+    if (state.paused || held || silent()) {
+      // Ne rien jouer en pause/muet et marquer tout seuil franchi pour éviter un rattrapage en retard
+      for (let i = 0; i < cues.length; i++) {
+        if (e.remainingMs <= cues[i]!) tracker.fired.add(i)
+      }
+      tracker.prevRem = e.remainingMs
+      tracker.lastTick = state.tick
+      if (state.paused || held) cueAfterPause = true
+      return
+    }
+
+    const resumedJump = cueAfterPause && jumpMs > 50
+    cueAfterPause = false
+
+    let toPlay = -1
+    for (let i = 0; i < cues.length; i++) {
+      if (tracker.fired.has(i)) continue
+      const cue = cues[i]!
+      if (e.remainingMs <= cue) {
+        tracker.fired.add(i)
+        const lateMs = cue - e.remainingMs
+        if (!resumedJump && lateMs <= MAX_CUE_LATE_MS) {
+          toPlay = i
+        }
+      }
+    }
+
+    tracker.prevRem = e.remainingMs
+    tracker.lastTick = state.tick
+
+    if (toPlay >= 0) {
+      playEchoCue(toPlay === cues.length - 1, e.target)
+    }
   }
 
   // ───────────── Montée musicale (fin de manche serrée & prolongation) ─────────────
@@ -729,9 +806,12 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       case 'paused':
         stopLoop(0)
         stopLoop(1)
-        nextTick = 0
+        cueAfterPause = true
         nextTension = 0
         tensionActive = false
+        return
+      case 'resumed':
+        cueAfterPause = true
         return
       case 'charge-cancel':
       case 'push':
@@ -739,11 +819,23 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       case 'feint':
         stopLoop(e.player)
         break
+      case 'echo-scheduled':
+      case 'echo-fired':
+      case 'echo-reversed':
+      case 'echo-dissipated':
+        echoCue = null
+        cueAfterPause = false
+        break
+      case 'round-start':
+        echoCue = null
+        cueAfterPause = false
+        break
       case 'round-over':
       case 'match-over':
         stopLoop(0)
         stopLoop(1)
-        nextTick = 0
+        echoCue = null
+        cueAfterPause = false
         nextTension = 0
         tensionActive = false
         break
@@ -816,9 +908,22 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       }
       case 'parry-miss': {
         const pan = playerPan(e.player)
-        tone({ type: 'sine', f0: 230, f1: 78, dur: 0.28, gain: 0.28, attack: 0.008, pan })
-        tone({ type: 'triangle', f0: 345, f1: 118, dur: 0.22, gain: 0.14, attack: 0.008, lp: 850, pan })
-        noise({ filter: 'lowpass', f0: 440, dur: 0.14, gain: 0.14, pan })
+        const timing: ParryTiming = e.timing ?? 'none'
+        if (timing === 'early') {
+          // Trop tôt : montée coupée net
+          tone({ type: 'triangle', f0: 420, f1: 760, dur: 0.095, gain: 0.22, attack: 0.005, lp: 2400, pan })
+          tone({ type: 'sine', f0: 630, f1: 1120, dur: 0.075, gain: 0.14, attack: 0.005, pan })
+          noise({ filter: 'bandpass', f0: 1800, f1: 2600, q: 2.5, at: 0.06, dur: 0.032, gain: 0.11, attack: 0.004, pan })
+        } else if (timing === 'late') {
+          // Trop tard : descente sourde
+          tone({ type: 'sine', f0: 210, f1: 78, dur: 0.22, gain: 0.26, attack: 0.008, pan })
+          tone({ type: 'triangle', f0: 290, f1: 110, dur: 0.18, gain: 0.13, attack: 0.008, lp: 580, pan })
+          noise({ filter: 'lowpass', f0: 360, f1: 120, q: 0.9, dur: 0.14, gain: 0.14, attack: 0.008, pan })
+        } else {
+          // Aucun écho : petit souffle neutre
+          noise({ filter: 'bandpass', f0: 950, f1: 720, q: 1.3, dur: 0.11, gain: 0.18, attack: 0.012, pan })
+          tone({ type: 'sine', f0: 340, f1: 310, dur: 0.09, gain: 0.09, attack: 0.012, lp: 700, pan })
+        }
         break
       }
       case 'echo-scheduled': {
@@ -914,7 +1019,7 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       sweep()
       updateLoop(0, state)
       updateLoop(1, state)
-      updateTick(state)
+      updateEchoCues(state)
       updateTension(state)
       if (ambience && !held && now() >= ambience.nextSpark) spark(ambience)
     },
@@ -931,7 +1036,7 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       if (!ctx) return
       stopLoop(0, true)
       stopLoop(1, true)
-      nextTick = 0
+      cueAfterPause = true
       nextTension = 0
       tensionActive = false
       for (const v of [...voices, ...fading]) kill(v)

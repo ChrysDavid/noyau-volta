@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MAX_VOICES, createAudio } from '@/audio'
-import type { AudioEngine, EchoState, GameEvent, GameState, PlayerPhase, PlayerState } from '@/contracts'
+import type { AudioEngine, EchoState, GameEvent, GameState, PlayerId, PlayerPhase, PlayerState } from '@/contracts'
+import { defaultConfig } from '@/contracts/config'
 import { FakeAudioContext, FakeGain, FakePanner, FakeSource } from './fake-audio'
 
 const player = (id: 0 | 1, over: Partial<PlayerState> = {}): PlayerState => ({
@@ -37,7 +38,16 @@ const charging = (power: number, extra: Partial<PlayerState> = {}): Partial<Play
   phaseDurationMs: 2500,
   ...extra,
 })
-const echo = (remainingMs: number, totalMs = 1500): EchoState => ({ owner: 0, dir: 1, target: 1, remainingMs, totalMs, power: 0.8, reversed: false })
+const echo = (remainingMs: number, totalMs = 1500, over: Partial<EchoState> = {}): EchoState => ({
+  owner: 0,
+  dir: 1,
+  target: 1,
+  remainingMs,
+  totalMs,
+  power: 0.8,
+  reversed: false,
+  ...over,
+})
 
 let ctx: FakeAudioContext
 let created: number
@@ -70,6 +80,8 @@ const ALL_EVENTS: GameEvent[] = [
   { type: 'overload', player: 0 },
   { type: 'feint', player: 0 },
   { type: 'parry-start', player: 1 },
+  { type: 'parry-miss', player: 1, timing: 'early' },
+  { type: 'parry-miss', player: 1, timing: 'late' },
   { type: 'parry-miss', player: 1, timing: 'none' },
   { type: 'echo-scheduled', player: 0, dir: 1 },
   { type: 'echo-refused', player: 0 },
@@ -181,13 +193,47 @@ describe('sons', () => {
     expect(Math.max(...heavy)).toBeGreaterThan(Math.max(...light))
     expect(heavy.length).toBeGreaterThan(light.length)
   })
-  it('le renversé est prioritaire et plus riche que l’écho déclenché', () => {
+  it('le renversé est prioritaire et plus riche que l’écho déclenché et que chaque parry-miss', () => {
     unlocked()
     audio.onEvent({ type: 'echo-fired', dir: 1, power: 0.8 })
     const fired = ctx.sources.length
+    const missCounts: number[] = []
+    for (const timing of ['early', 'late', 'none'] as const) {
+      ctx = unlockedFresh()
+      audio.onEvent({ type: 'parry-miss', player: 0, timing })
+      missCounts.push(ctx.sources.length)
+    }
     ctx = unlockedFresh()
     audio.onEvent({ type: 'echo-reversed', player: 1, dir: -1 })
     expect(ctx.sources.length).toBeGreaterThan(fired)
+    for (const c of missCounts) expect(ctx.sources.length).toBeGreaterThan(c)
+  })
+  it('parry-miss distingue early (montée coupée), late (descente sourde) et none (souffle neutre)', () => {
+    const inspect = (timing: 'early' | 'late' | 'none') => {
+      const c = unlockedFresh()
+      audio.onEvent({ type: 'parry-miss', player: 0, timing })
+      const oscs = c.sources.filter((s) => s.kind === 'osc')
+      const f0 = oscs[0]?.frequency.calls.find((k) => k[0] === 'set')?.[1] ?? 0
+      const f1 = oscs[0]?.frequency.calls.find((k) => k[0] === 'exp')?.[1] ?? f0
+      const hasNoise = c.sources.some((s) => s.kind === 'buffer')
+      const maxDur = Math.max(...c.sources.map((s) => (s.stopAt ?? 0) - (s.startedAt ?? 0)))
+      return { f0, f1, hasNoise, maxDur, count: c.sources.length }
+    }
+    const early = inspect('early')
+    const late = inspect('late')
+    const none = inspect('none')
+
+    // early : montée nette et courte
+    expect(early.f1).toBeGreaterThan(early.f0)
+    expect(early.maxDur).toBeLessThan(0.18)
+    // late : descente grave et courte
+    expect(late.f1).toBeLessThan(late.f0)
+    expect(late.f0).toBeLessThan(early.f0)
+    expect(late.maxDur).toBeLessThan(0.3)
+    // none : petit souffle neutre (bruit présent, peu de variation de hauteur)
+    expect(none.hasNoise).toBe(true)
+    expect(Math.abs(none.f1 - none.f0)).toBeLessThan(50)
+    expect(none.maxDur).toBeLessThan(0.2)
   })
 })
 
@@ -307,36 +353,153 @@ describe('montée de charge', () => {
   })
 })
 
-describe('tic-tac d’écho', () => {
-  const ticks = (from: number, remaining: number) => {
-    const before = ctx.sources.filter((s) => s.type === 'square').length
-    for (let i = 0; i < 200; i++) {
-      ctx.advance(0.01)
-      audio.update(state({ echo: echo(remaining) }))
+describe('rythme d’écho en trois temps (cueMs : toc, toc, TING)', () => {
+  const cues = [...defaultConfig.parry.cueMs].sort((a, b) => b - a)
+
+  const panOfSource = (s: FakeSource): number | undefined => {
+    let n: unknown = s
+    for (let i = 0; i < 6 && n; i++) {
+      if (n instanceof FakePanner) return n.pan.value
+      n = (n as FakeSource).targets[0]
     }
-    void from
-    return ctx.sources.filter((s) => s.type === 'square').length - before
+    return undefined
   }
-  it('accélère quand l’écho approche', () => {
+
+  const oscSignature = (sources: FakeSource[]) =>
+    sources.map((s) => `${s.type}:${s.frequency.calls[0]?.[1] ?? ''}:${s.frequency.calls[1]?.[1] ?? ''}`).join('|')
+
+  it('joue toc, toc, TING exactement au passage de chaque seuil de cueMs, jamais deux fois', () => {
     unlocked()
-    const slow = ticks(0, 1400)
-    const fast = ticks(1, 120)
-    expect(slow).toBeGreaterThan(2)
-    expect(fast).toBeGreaterThan(slow * 2)
-  })
-  it('se tait sans écho, en pause et hors manche', () => {
-    unlocked()
-    const run = (s: GameState) => {
+    const beats: Array<{ rem: number; sources: FakeSource[] }> = []
+
+    for (let rem = 1500; rem >= 0; rem -= 16) {
       const before = ctx.sources.length
-      for (let i = 0; i < 50; i++) {
-        ctx.advance(0.02)
-        audio.update(s)
+      ctx.advance(0.016)
+      audio.update(state({ tick: Math.round((1500 - rem) / 16) + 1, echo: echo(rem, 1500, { target: 0 }) }))
+      // Deuxième appel sur le même état : jamais de doublon
+      audio.update(state({ tick: Math.round((1500 - rem) / 16) + 1, echo: echo(rem, 1500, { target: 0 }) }))
+      if (ctx.sources.length > before) {
+        beats.push({ rem, sources: ctx.sources.slice(before) })
       }
-      return ctx.sources.length - before
     }
-    expect(run(state())).toBe(0)
-    expect(run(state({ paused: true, echo: echo(500) }))).toBe(0)
-    expect(run(state({ phase: 'round-over', echo: echo(500) }))).toBe(0)
+
+    expect(beats).toHaveLength(cues.length)
+    // Chaque temps se déclenche juste au passage de son seuil
+    cues.forEach((cue, idx) => {
+      expect(beats[idx]!.rem).toBeLessThanOrEqual(cue)
+      expect(cue - beats[idx]!.rem).toBeLessThan(20)
+    })
+
+    // Les deux premiers (« toc, toc ») sont identiques
+    expect(oscSignature(beats[0]!.sources)).toBe(oscSignature(beats[1]!.sources))
+
+    // Le troisième (« TING ») est nettement plus aigu et brillant
+    const tocMaxFreq = Math.max(...beats[0]!.sources.map((s) => s.frequency.calls[0]?.[1] ?? 0))
+    const tingMaxFreq = Math.max(...beats[2]!.sources.map((s) => s.frequency.calls[0]?.[1] ?? 0))
+    expect(tingMaxFreq).toBeGreaterThan(tocMaxFreq * 2)
+    expect(beats[2]!.sources.length).toBeGreaterThan(beats[0]!.sources.length)
+  })
+
+  it('panoramique dans l’oreille du joueur menacé (0 à gauche, 1 à droite)', () => {
+    for (const target of [0, 1] as PlayerId[]) {
+      ctx = unlockedFresh()
+      audio.update(state({ echo: echo(1200, 1500, { owner: target === 0 ? 1 : 0, target }) }))
+      const before = ctx.sources.length
+      ctx.advance(0.2)
+      audio.update(state({ echo: echo(cues[0]!, 1500, { owner: target === 0 ? 1 : 0, target }) }))
+      const added = ctx.sources.slice(before)
+      expect(added.length).toBeGreaterThan(0)
+      for (const s of added) {
+        const pan = panOfSource(s)
+        expect(pan).toBeDefined()
+        if (target === 0) expect(pan!).toBeLessThan(0)
+        else expect(pan!).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('un écho renversé (900 ms) ne joue que les temps restants (600 et 200 ms)', () => {
+    unlocked()
+    const total = defaultConfig.echo.reversedDelayMs
+    const expectedCues = cues.filter((c) => c <= total)
+    const triggered: number[] = []
+
+    for (let rem = total; rem >= 0; rem -= 16) {
+      const before = ctx.sources.length
+      ctx.advance(0.016)
+      audio.update(
+        state({
+          tick: Math.round((total - rem) / 16) + 1,
+          echo: echo(rem, total, { owner: 0, target: 0, dir: -1, reversed: true }),
+        }),
+      )
+      if (ctx.sources.length > before) triggered.push(rem)
+    }
+
+    expect(triggered).toHaveLength(expectedCues.length)
+    expectedCues.forEach((cue, i) => {
+      expect(triggered[i]).toBeLessThanOrEqual(cue)
+      expect(cue - triggered[i]!).toBeLessThan(20)
+    })
+  })
+
+  it('ne joue rien en pause ni en retard après une reprise, mais reprend sur les temps suivants', () => {
+    unlocked()
+    audio.update(state({ tick: 1, echo: echo(1200) }))
+    const beforePause = ctx.sources.length
+
+    // Pause : rien ne joue même si le temps passe ou touche un seuil
+    audio.onEvent({ type: 'paused' })
+    audio.update(state({ tick: 2, paused: true, echo: echo(cues[0]!) }))
+    audio.update(state({ tick: 3, paused: true, echo: echo(cues[0]! - 50) }))
+    expect(ctx.sources.length).toBe(beforePause)
+
+    // Reprise après le seuil déjà passé : pas de rattrapage en retard
+    audio.onEvent({ type: 'resumed' })
+    ctx.advance(0.016)
+    audio.update(state({ tick: 4, paused: false, echo: echo(cues[0]! - 60) }))
+    expect(ctx.sources.length).toBe(beforePause)
+
+    // Le seuil suivant (600 ms) joue normalement
+    ctx.advance(0.35)
+    audio.update(state({ tick: 25, paused: false, echo: echo(cues[1]!) }))
+    expect(ctx.sources.length).toBeGreaterThan(beforePause)
+
+    // Reprise après saut important suite à suspend() : pas de rattrapage en retard
+    const beforeSuspend = ctx.sources.length
+    audio.suspend()
+    audio.resume()
+    ctx.advance(0.5)
+    audio.update(state({ tick: 60, paused: false, echo: echo(50) }))
+    expect(ctx.sources.length).toBe(beforeSuspend)
+  })
+
+  it('repart à zéro à chaque nouvel écho et à chaque nouveau match, se tait sans écho ni hors manche', () => {
+    unlocked()
+    // Premier écho
+    audio.update(state({ tick: 10, echo: echo(1200) }))
+    const b1 = ctx.sources.length
+    audio.update(state({ tick: 20, echo: echo(cues[0]!) }))
+    expect(ctx.sources.length).toBeGreaterThan(b1)
+
+    // Nouvel écho (fin puis nouveau) : rejoue le premier temps
+    audio.update(state({ tick: 30, echo: null }))
+    audio.update(state({ tick: 40, echo: echo(1200) }))
+    const b2 = ctx.sources.length
+    audio.update(state({ tick: 50, echo: echo(cues[0]!) }))
+    expect(ctx.sources.length).toBeGreaterThan(b2)
+
+    // Nouveau match (tick repart à zéro) : rejoue même si echo n'est pas passé par null
+    audio.update(state({ tick: 1, echo: echo(1200) }))
+    const b3 = ctx.sources.length
+    audio.update(state({ tick: 5, echo: echo(cues[0]!) }))
+    expect(ctx.sources.length).toBeGreaterThan(b3)
+
+    // Silencieux hors playing ou sans écho
+    const beforeIdle = ctx.sources.length
+    audio.update(state({ phase: 'round-over', echo: echo(cues[0]!) }))
+    audio.update(state({ phase: 'playing', echo: null }))
+    expect(ctx.sources.length).toBe(beforeIdle)
   })
 })
 
