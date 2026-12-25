@@ -1,0 +1,59 @@
+/*
+  Noyau Volta : la scène 3D est la page, l'interface est gravée dessus.
+  Volta (nuit d'eau), kaolin (argile claire), une seule lumière vive : celle du noyau, réservée à l'action principale.
+  Motif : l'écho, un contour qui répond à l'action avec un léger retard.
+*/
+@font-face { font-family: 'Anybody'; src: url('./fonts/anybody.woff2') format('woff2'); font-weight: 100 900; font-stretch: 50% 150%; font-display: block; }
+@font-face { font-family: 'Atkinson Next'; src: url('./fonts/atkinson.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+
+:root {
+  --night: #0b2423;
+  --night-2: #14393a;
+  --line: #5d817c;
+  --kaolin: #f6efe2;
+  --mist: #bdd0ca;
+  --core: #ffe7a6;
+  --earth: #ff8a55;
+  --sea: #35d3cb;
+  --hull: 6px 20px 6px 20px;
+  --hull-r: 20px 6px 20px 6px;
+  --top: max(env(safe-area-inset-top), clamp(8px, 2vmin, 22px));
+  --bottom: max(env(safe-area-inset-bottom), clamp(8px, 2vmin, 22px));
+  --left: max(env(safe-area-inset-left), clamp(10px, 2.4vmin, 28px));
+  --right: max(env(safe-area-inset-right), clamp(10px, 2.4vmin, 28px));
+}
+html, body, #app { margin: 0; height: 100%; background: var(--night); overscroll-behavior: none; }
+.nv { position: fixed; inset: 0; overflow: hidden; color: var(--kaolin); font: 450 clamp(14px, 1.2vmin + 6.6px, 26px) / 1.4 'Atkinson Next', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+.nv *, .nv *::before, .nv *::after { box-sizing: border-box; }
+.nv h1, .nv h2, .nv h3, .nv p, .nv ul, .nv ol, .nv dl, .nv dd { margin: 0; padding: 0; }
+.nv ul, .nv ol { list-style: none; }
+:where(.nv button, .nv input, .nv select) { font: inherit; color: inherit; }
+.nv .display { font-family: 'Anybody', 'Atkinson Next', sans-serif; font-weight: 800; font-stretch: 95%; line-height: 1.02; }
+.nv .tnum { font-variant-numeric: tabular-nums; }
+.nv .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.6em; min-height: 56px; padding: 0.55em 1.25em; border: 2px solid var(--line);
+  border-radius: var(--hull); background: var(--night); color: var(--kaolin); font-weight: 650; text-align: start; cursor: pointer; touch-action: manipulation; text-decoration: none;
+}
+.btn .two { display: grid; line-height: 1.2; }
+.btn small { font-size: 0.86em; font-weight: 450; color: var(--mist); }
+.btn:hover:not(:disabled) { background: var(--night-2); border-color: var(--kaolin); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { cursor: not-allowed; color: var(--mist); border-style: dashed; background: var(--night); }
+/* Action principale : lumière du noyau et contour en écho */
+.btn.main { border-color: var(--core); background: var(--core); color: var(--night); }
+.btn.main small { color: #2f4a45; }
+.btn.main:hover { background: #fff3cf; border-color: #fff3cf; }
+.btn.main::after { content: ''; position: absolute; inset: -9px; border: 2px solid var(--core); border-radius: 11px 27px 11px 27px; opacity: 0.55; pointer-events: none; transition: inset 0.32s 0.09s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.32s 0.09s; }
+.btn.main:hover::after { inset: -14px; opacity: 0.95; }
+.btn.main:active::after { inset: -3px; }
+.btn.quiet { min-height: 48px; border-color: transparent; background: transparent; padding-inline: 0.85em; }
+.btn.quiet:hover { background: var(--night-2); }
+.btn.square { padding: 0; width: 56px; }
+
+.nv :focus-visible { outline: 3px solid var(--kaolin); outline-offset: 3px; box-shadow: 0 0 0 3px var(--night); }
+.nv .btn.main:focus-visible { outline-offset: 5px; }
+
+@media (prefers-reduced-motion: reduce) { .nv *, .nv *::before, .nv *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+.nv.calm *, .nv.calm *::before, .nv.calm *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
