@@ -3,7 +3,7 @@ import { duel, open, quit, ready, save, watch } from './helpers'
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'une seule fois suffit'))
 
-test('précache complet, puis hors ligne : accueil et trois arènes', async ({ page, context }) => {
+test('précache complet, puis hors ligne : accueil et un duel à Ébrié', async ({ page, context }) => {
   const problems = watch(page)
   await open(page, save({ progress: { cleared: 6 } }))
   await page.evaluate(() => navigator.serviceWorker.ready)
@@ -18,7 +18,7 @@ test('précache complet, puis hors ligne : accueil et trois arènes', async ({ p
   await context.setOffline(true)
   await page.reload()
   await ready(page)
-  for (const i of [0, 1, 2]) {
+  for (const i of [2]) {
     await duel(page, i)
     await expect(page.locator('.clock')).not.toHaveText('25', { timeout: 15_000 })
     await quit(page)

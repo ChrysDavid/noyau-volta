@@ -135,9 +135,11 @@ export class Referee {
     const low = slope(cam, -0.84)
     const near = Math.max(cam.position.z - (cam.position.y - HOVER_Y) / low, FRONT_Z)
     const feet = cam.position.y - low * (cam.position.z - near)
-    const size = this.front ? (cam.position.y - slope(cam, -0.4) * (cam.position.z - near) - feet) / TALL : 0.92 * k
+    // En fenêtre haute et étroite, elle ne dépasse pas la taille des champions
+    const size = this.front ? Math.min((cam.position.y - slope(cam, -0.4) * (cam.position.z - near) - feet) / TALL, 0.92) : 0.92 * k
     const leaving = away || (place === 'front') !== this.front
-    if (leaving && (this.front ? this.z.x > near + 4.2 : this.y.x > 7)) {
+    // Mouvement réduit : elle est là ou elle n'y est pas, sans vol
+    if (leaving && (calm || (this.front ? this.z.x > near + 4.2 : this.y.x > 7))) {
       this.root.visible = false
       if (away) return
       this.front = place === 'front'
@@ -150,10 +152,19 @@ export class Referee {
     this.time += dt
     const t = this.time
     const bob = calm ? 0 : Math.sin(t * 1.9) * 0.05
-    this.x.step(s * (this.front ? 1.75 : 3.15), dt)
     // Devant, elle file sous la caméra ; derrière, elle s'envole
-    this.y.step(this.front ? feet : leaving ? 8.4 : CORE_Y + 0.84 * k + (s ? 0.1 : 0), dt)
-    this.z.step(this.front ? near + (leaving ? 5 : 0) : leaving ? -6 : -1.9, dt)
+    const tx = s * (this.front ? 1.75 : 3.15)
+    const ty = this.front ? feet : leaving ? 8.4 : CORE_Y + 0.84 * k + (s ? 0.1 : 0)
+    const tz = this.front ? near + (leaving ? 5 : 0) : leaving ? -6 : -1.9
+    if (calm) {
+      this.x.set(tx)
+      this.y.set(ty)
+      this.z.set(tz)
+    } else {
+      this.x.step(tx, dt)
+      this.y.step(ty, dt)
+      this.z.step(tz, dt)
+    }
     this.root.position.set(this.x.x, this.y.x + bob, this.z.x)
     this.root.scale.setScalar(size)
     // Le disque penche dans le virage

@@ -1,9 +1,9 @@
 // 20 matchs enchaînés, temps accéléré côté page (horodatage des images x5) : node tests/e2e/scripts/endurance.mjs <dist> [matchs]
 import { URL_APP, duel, launch, quit, ready, save, say, seed, serve, watch } from './lib.mjs'
 
-const [dist, total = '20'] = process.argv.slice(2)
+const [dist, total = '20', mode = '3d'] = process.argv.slice(2)
 const stop = await serve(dist)
-const browser = await launch()
+const browser = await launch(mode)
 const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
 await seed(context, save({ progress: { cleared: 9 } }))
 await context.addInitScript(() => {
@@ -28,7 +28,7 @@ const measure = async (label) => {
   await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage')
   const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]))
   const gl = await page.evaluate(() => ({ ...window.__gl }))
-  say(label.padEnd(12), `tas ${(m.JSHeapUsedSize / 1e6).toFixed(1)} Mo | noeuds ${m.Nodes} | écouteurs ${m.JSEventListeners} |`, JSON.stringify(gl))
+  say(label.padEnd(12), `canvas 2D ${await page.locator('canvas[data-rendu]').count()} | tas ${(m.JSHeapUsedSize / 1e6).toFixed(1)} Mo | noeuds ${m.Nodes} | écouteurs ${m.JSEventListeners} |`, JSON.stringify(gl))
 }
 await page.goto(URL_APP); await ready(page); await page.waitForTimeout(1500)
 await measure('début')

@@ -59,6 +59,8 @@ export class Water {
           vec3 refl = mix(sky, mir.rgb, mir.a * uMirrorOn);
           vec2 su = vec2(vW.x / 120. + .5, (vW.z + 90.) / 120.);
           vec4 sh = texture2D(uShore, su); float inb = step(0., su.x) * step(su.x, 1.) * step(0., su.y) * step(su.y, 1.);
+          // Le sol s'arrête devant la pirogue : en fenêtre haute, l'eau reprend toute la place au-delà
+          inb *= 1. - smoothstep(6.8, 8.8, vW.z);
           float depth = mix(1., sh.r, inb);
           vec3 body = mix(uShallow, uDeep, smoothstep(.0, .55, depth));
           body *= .75 + .5 * max(uSunDir.y, .1);

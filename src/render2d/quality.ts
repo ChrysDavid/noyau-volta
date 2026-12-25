@@ -49,7 +49,7 @@ export class AutoQuality {
 
   constructor(
     readonly start: number,
-    /** Finesses de secours, de la plus grande à la plus petite. Au processeur seule la moitié convient : agrandie deux fois, sans lissage. */
+    /** Finesses de secours, de la plus grande à la plus petite ; aucune si l'agrandissement coûterait plus que le dessin. */
     private steps: () => readonly number[],
   ) {
     this.tier = start

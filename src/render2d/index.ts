@@ -1,5 +1,5 @@
 import type { ArenaId, GameEvent, GameState, Quality } from '@/contracts'
-import type { ArenaRenderer, StateSource } from '@/render'
+import type { ArenaRenderer, CueName, StateSource } from '@/render'
 import { CHAMPION_X, LANE, TEAM } from '@/render/layout'
 import { clamp, damp, lerp, smooth, Spring } from '@/render/util'
 import { Boat, HULL } from './boat'
@@ -9,14 +9,15 @@ import { Echo } from './echo'
 import { Elephant } from './elephant'
 import { Gauge } from './gauge'
 import { Hippo } from './hippo'
-import { hides } from './look'
+import { hides, judge } from './look'
 import { dice, fade, fill, gouge, KAOLIN, line, NIGHT, type G } from './paint'
 import { accelerated, AutoQuality, density } from './quality'
+import { Referee } from './referee'
 import { discard, paint, SCENERY, SLACK, type Backdrop, type Layer } from './scenery'
 import { sheet, sheets, toss } from './scenery/kit'
 import { Shield } from './shield'
 import { Sparks } from './sparks'
-import { backdrop, blend, matchShot, menuShot, type Area, type Insets, type Shot } from './view'
+import { backdrop, blend, cueShot, glide, matchShot, menuShot, type Area, type Insets, type Shot } from './view'
 import { Waves } from './waves'
 
 const FONT = "Anybody, 'Arial Black', Impact, sans-serif"
@@ -45,12 +46,12 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   const g = canvas.getContext('2d', { alpha: false }) as G | null
   if (!g) throw new Error('Canvas 2D indisponible')
   const gpu = accelerated()
-  const quality: AutoQuality = new AutoQuality(!gpu && (navigator.hardwareConcurrency || 4) <= 2 ? 1 : 2, () => (gpu ? [0.75, 0.55] : size.w * ratio >= 1200 || quality.scale < 1 ? [0.5] : []))
+  const quality = new AutoQuality(!gpu && (navigator.hardwareConcurrency || 4) <= 2 ? 1 : 2, () => (gpu ? [0.75, 0.55] : []))
 
   const champions: readonly [Champion, Champion] = [new Elephant(), new Hippo()]
   const gauges = [new Gauge(0), new Gauge(1)] as const
   const shields = [new Shield(0), new Shield(1)] as const
-  const boat = new Boat(), core = new Core(), echo = new Echo(), sparks = new Sparks(), waves = new Waves()
+  const boat = new Boat(), core = new Core(), echo = new Echo(), sparks = new Sparks(), waves = new Waves(), referee = new Referee()
 
   let size = { w: 1, h: 1, dpr: 1 }
   let ratio = 1
@@ -68,9 +69,12 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   let request = 0
   let repaint = 0
   let coats: readonly [Hide, Hide] = hides('vonkoro')
+  let robe: Hide = judge('vonkoro')
   let reveal = 1
 
   let menu = 1, wantMenu = 1
+  /** Plan de mise en scène en cours, sa part dans le cadrage, et l'image d'avant. */
+  let cue: CueName | null = null, cueMix = 0, film: Shot = home, last: Shot = home
   let calm = false, shakeOn = true
   let source: StateSource | null = null
   let lost = false, disposed = false
@@ -119,6 +123,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     area = a
     arena = id
     coats = hides(id)
+    robe = judge(id)
     merge()
     float()
     if (changed) {
@@ -152,6 +157,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   function onEvent(e: GameEvent) {
     for (const c of champions) c.onEvent(e)
     for (const s of shields) s.onEvent(e)
+    referee.onEvent(e)
     boat.onEvent(e)
     echo.onEvent(e)
     const cx = pos * LANE * 100, cy = -142
@@ -274,7 +280,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       const sway = calm ? 0.12 : Math.sin(time * 0.42) * 0.19 + Math.sin(time * 0.97 + 1) * 0.07
       pos = lerp(lerpState(prev, state, alpha), sway, menu)
       const vel = lerp(state.phase === 'playing' ? state.core.velocity : 0, 0, menu)
-      shot = blend(match, home, smooth(0, 1, menu))
+      frameCue(source ? (source.cue ?? null) : state.phase === 'match-over' && !wantMenu && state.matchWinner !== null ? (state.matchWinner ? 'winWater' : 'winEarth') : null, dt)
       update(state, vel, live)
       draw(state)
     },
@@ -319,6 +325,20 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   canvas.addEventListener('contextlost', onLost)
   canvas.addEventListener('contextrestored', onBack)
 
+  /** Cadrage de l'image : jeu ou menu, puis le plan demandé par la mise en scène. Mouvement réduit : on coupe, sans travelling. */
+  function frameCue(name: CueName | null, dt: number) {
+    cue = name
+    const base = blend(match, home, smooth(0, 1, menu)), win = name === 'winEarth' || name === 'winWater'
+    if (name) {
+      const goal = cueShot(name, W, H, insets)
+      film = calm || cueMix < 0.02 ? goal : glide(film, goal, 1 - Math.exp(-4.6 * dt))
+    }
+    cueMix = calm ? (name ? 1 : 0) : damp(cueMix, name ? 1 : 0, win ? 2.6 : 4.5, dt)
+    if (Math.abs(cueMix - (name ? 1 : 0)) < 0.003) cueMix = name ? 1 : 0
+    last = shot
+    shot = cueMix ? blend(base, film, cueMix) : base
+  }
+
   // ───────────── Animation ─────────────
   function update(state: GameState, vel: number, dt: number) {
     const cx = pos * LANE * 100, cy = ((shot.core - shot.deck) / shot.s) * 100
@@ -340,6 +360,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     core.update(vel, dt, calm)
     echo.update(menu > 0.5 || state.phase !== 'playing' ? null : state.echo, dt)
     boat.update(state, pos * LANE, dt, calm)
+    referee.update(state, wantMenu === 1 && !source, source ? !!source.referee : null, dt, calm)
     waves.update(dt, calm)
     sparks.update(dt)
     roll.step(0, dt)
@@ -373,6 +394,11 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     if (set) {
       const rise = Math.round((1 - reveal) ** 3 * 34 * u)
       const bx = -follow * 1.3 * u, by = clamp(down * 0.25, -SLACK * u, SLACK * u)
+      if (down > 2 * u && area) {
+        // Plan qui monte vers l'arbitre : la pirogue descend et découvre l'eau sous la berge
+        c.fillStyle = k.waves[0]!
+        c.fillRect(0, area.deck, W, H - area.deck)
+      }
       if (flat) layer({ canvas: flat, x: set.back.x, y: set.back.y }, bx, by)
       else {
         layer(set.back, bx, by)
@@ -384,11 +410,13 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     }
     drift(c, k, u)
     waves.draw(c, false, down, W, H)
+    const rim = k.rim
+    if (!referee.inFront) referee.draw(c, robe, shot, W, H, b.detail, rim)
 
     // Plateau : tout est tracé en centimètres, pieds à l'origine
     const bob = calm ? 0 : Math.sin(time * 0.9) * 2.4 + heave.x * 0.5
     // Pendant un changement de cadrage l'échelle varie à chaque image : rien à garder
-    const keep = b.stamps && Math.abs(menu - (source ? 0 : wantMenu)) < 0.002
+    const keep = b.stamps && !(source && cue) && shot.s === last.s && shot.cx === last.cx && shot.deck === last.deck
     const ox = Math.round(shot.cx), oy = Math.round(shot.deck + bob * cm)
     if (keep) {
       const h = keepHull(k, cm)
@@ -450,19 +478,23 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       c.restore()
     }
     sparks.draw(c)
-    const big = Math.max(clamp((620 * ratio) / H, 0.92, 1.45), Math.min((116 * ratio) / (2.44 * s), 2))
-    // L'interface écrit « Écho prêt » à 31 % de la hauteur : la jauge se range juste au-dessus
-    const foot = shot.deck + (GAUGE_Y + 27 * big) * cm, line31 = H * 0.31
-    const lift = foot > line31 && foot - 92 * big * cm < line31 + Math.min(W, H) * 0.06 ? (foot - line31) / cm : 0
-    for (const i of [0, 1] as const) {
-      c.save()
-      c.translate((i ? 1 : -1) * Math.min(STAND * 0.985, ((W / 2) / cm) - 138 * big), GAUGE_Y - lift)
-      gauges[i].draw(c, big, calm)
-      c.restore()
+    // Pas de jauge pendant l'introduction : ce sont des images, pas une commande
+    if (!(source && cue)) {
+      const big = Math.max(clamp((620 * ratio) / H, 0.92, 1.45), Math.min((116 * ratio) / (2.44 * s), 2))
+      // L'interface écrit « Écho prêt » à 31 % de la hauteur : la jauge se range juste au-dessus
+      const foot = shot.deck + (GAUGE_Y + 27 * big) * cm, line31 = H * 0.31
+      const lift = foot > line31 && foot - 92 * big * cm < line31 + Math.min(W, H) * 0.06 ? (foot - line31) / cm : 0
+      for (const i of [0, 1] as const) {
+        c.save()
+        c.translate((i ? 1 : -1) * Math.min(STAND * 0.985, ((W / 2) / cm) - 138 * big), GAUGE_Y - lift)
+        gauges[i].draw(c, big, calm)
+        c.restore()
+      }
     }
     c.restore()
 
     waves.draw(c, true, down, W, H)
+    if (referee.inFront) referee.draw(c, robe, shot, W, H, b.detail, rim)
     if (set && b.fore) layer(set.fore, follow * 2.4 * u, down * 1.2)
   }
 

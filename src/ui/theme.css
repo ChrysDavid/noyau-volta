@@ -23,7 +23,7 @@
   --right: max(env(safe-area-inset-right), clamp(10px, 2.4vmin, 28px));
 }
 html, body, #app { margin: 0; height: 100%; background: var(--night); overscroll-behavior: none; }
-.nv { position: fixed; inset: 0; overflow: hidden; color: var(--kaolin); font: 450 clamp(14px, 1.2vmin + 6.6px, 26px) / 1.4 'Atkinson Next', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+.nv { position: fixed; inset: 0; overflow: hidden; overflow: clip; color: var(--kaolin); font: 450 clamp(14px, 1.2vmin + 6.6px, 26px) / 1.4 'Atkinson Next', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 .nv *, .nv *::before, .nv *::after { box-sizing: border-box; }
 .nv h1, .nv h2, .nv h3, .nv p, .nv ul, .nv ol, .nv dl, .nv dd { margin: 0; padding: 0; }
 .nv ul, .nv ol { list-style: none; }
@@ -74,6 +74,9 @@ html, body, #app { margin: 0; height: 100%; background: var(--night); overscroll
 
 .nv :focus-visible { outline: 3px solid var(--kaolin); outline-offset: 3px; box-shadow: 0 0 0 3px var(--night); }
 .nv .btn.main:focus-visible { outline-offset: 5px; }
+/* Dans un panneau qui défile, le contour du focus reste entier */
+.nv .sheet button, .nv .sheet input { scroll-margin-block: 18px; }
 
-@media (prefers-reduced-motion: reduce) { .nv *, .nv *::before, .nv *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
-.nv.calm *, .nv.calm *::before, .nv.calm *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+/* Mouvement réduit : tout arrive en place d'un coup, et rien ne tourne en boucle */
+@media (prefers-reduced-motion: reduce) { .nv *, .nv *::before, .nv *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; } }
+.nv.calm *, .nv.calm *::before, .nv.calm *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }

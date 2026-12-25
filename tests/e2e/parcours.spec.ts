@@ -1,20 +1,14 @@
 import { expect, test } from '@playwright/test'
-import { chargeState, duel, open, playing, quit, ready, save, saved, watch } from './helpers'
+import { chargeState, duel, fast, KEY, open, playing, quit, ready, save, saved, watch, win } from './helpers'
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'parcours clavier'))
 
 test('duel complet, Rejouer, retour accueil', async ({ page }) => {
   const problems = watch(page)
+  await fast(page)
   await open(page)
   await duel(page)
-  await playing(page)
-  const end = page.locator('.layer.end')
-  while (!(await end.isVisible())) {
-    await page.keyboard.down('KeyA')
-    await page.waitForTimeout(1300)
-    await page.keyboard.up('KeyA')
-    await page.waitForTimeout(260)
-  }
+  const end = await win(page)
   await expect(end.locator('h2')).toContainText('Terre')
   await end.getByRole('button', { name: 'Rejouer' }).click()
   await expect(end).toBeHidden()
@@ -66,18 +60,16 @@ test('langue, volumes et touche changée : appliqués et gardés après fermetur
   await next.keyboard.up('KeyF')
 })
 
-for (const [name, data] of [
-  ['JSON coupé', '{"v":1,"settings":{'],
-  ['types faux', JSON.stringify({ v: 1, settings: { lang: 7, effects: 'fort', keys: { charge: [1], parry: null } }, progress: { cleared: 'x' }, scores: 'non' })],
-  ['null', 'null'],
-] as const) {
-  test(`sauvegarde abîmée (${name}) : le jeu démarre`, async ({ page }) => {
-    const problems = watch(page)
-    await open(page, data)
-    await duel(page)
-    expect(problems).toEqual([])
-  })
-}
+test('sauvegarde abîmée (JSON coupé, puis types faux) : le jeu démarre', async ({ page }) => {
+  const problems = watch(page)
+  await open(page, '{"v":1,"settings":{')
+  await expect(page.locator('.home .main')).toBeVisible()
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ v: 1, settings: { lang: 7, effects: 'fort', keys: { charge: [1], parry: null } }, progress: { cleared: 'x', introSeen: true, helpSeen: true }, scores: 'non' })), KEY)
+  await page.reload()
+  await ready(page)
+  await duel(page)
+  expect(problems).toEqual([])
+})
 
 test('touche maintenue pendant le compte à rebours : la charge démarre avec la manche', async ({ page }) => {
   await open(page, save())

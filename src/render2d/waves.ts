@@ -84,7 +84,7 @@ export class Waves {
   }
 
   update(dt: number, calm: boolean) {
-    this.t += dt * (calm ? 0.35 : 1)
+    if (!calm) this.t += dt
   }
 
   /** `dy` : décalage vertical du cadrage, en pixels entiers. */

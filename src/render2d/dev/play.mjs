@@ -1,5 +1,6 @@
 // Vrai jeu, vrai moteur, WebGL réellement absent.
-// node src/render2d/dev/play.mjs <dossier> <accueil|solo|duel|arenes|tailles|bascule> [LxH] [tactile] [ralentissement]
+// node src/render2d/dev/play.mjs <dossier> <accueil|intro|tutoriel|solo|duel|arenes|tailles|bascule|mouvement> [LxH] [tactile] [ralentissement]
+// mouvement : deux images à 500 ms d'écart sans rien toucher, à comparer avec et sans CALME=1
 // bascule : démarre en 3D, coupe le contexte WebGL en plein match et attend la reprise en 2D
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,8 +17,8 @@ const page = await context.newPage()
 const problems = []
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${m.type()}: ${m.text().slice(0, 300)}`))
 page.on('pageerror', (e) => problems.push('EXCEPTION ' + e.message + ' ' + e.stack?.split('\n')[1]))
-await page.addInitScript(([k, cleared]) => {
-  if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ v: 1, settings: { lang: 'fr' }, progress: { cleared, introSeen: true, helpSeen: true }, scores: [] }))
+await page.addInitScript(([k, cleared, first]) => {
+  if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ v: 1, settings: { lang: 'fr' }, progress: { cleared, introSeen: first !== 'intro', helpSeen: first !== 'tutoriel' }, scores: [] }))
   // Cadence réelle, mesurée par la page elle-même
   const f = (window.images = { n: 0, ms: 0, worst: 0, late: 0, last: 0, reset() { this.n = this.ms = this.worst = this.late = this.last = 0 } })
   const loop = (t) => {
@@ -26,10 +27,11 @@ await page.addInitScript(([k, cleared]) => {
     requestAnimationFrame(loop)
   }
   requestAnimationFrame(loop)
-}, [KEY, Number(process.env.GAGNES ?? 0)])
+}, [KEY, Number(process.env.GAGNES ?? 0), what])
 if (Number(slow) > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(slow) })
 const wait = (ms) => page.waitForTimeout(ms)
 const shot = async (n) => {
+  if (process.env.SANS_CAPTURE) return
   const path = join(dir, `${what}-${n}-${size}${touch ? '-tactile' : ''}.png`)
   await page.screenshot({ path })
   await page.evaluate(() => (window.images.last = 0))
@@ -52,6 +54,45 @@ try {
     await wait(2500)
     console.log('accueil :', await rate())
     await shot('accueil')
+  }
+  if (what === 'intro') {
+    const t0 = Date.now()
+    await page.getByRole('button', { name: /^Jouer/ }).click()
+    await page.locator('.film').waitFor()
+    await page.evaluate(() => window.images.reset())
+    for (const [ms, n] of [[900, 'terre'], [2450, 'eau'], [3750, 'large'], [4450, 'descente'], [5900, 'arbitre'], [6950, 'fin']]) {
+      await wait(Math.max(0, ms + 120 - (Date.now() - t0)))
+      await shot(n)
+    }
+    console.log('introduction :', await rate(), '|', await page.locator('.film p').innerText({ timeout: 300 }).catch(() => 'terminée'))
+    await page.locator('.hud').waitFor()
+    await wait(1100)
+    await shot('compte')
+    console.log('puis le match, chrono', await page.locator('.clock').innerText())
+  }
+  if (what === 'tutoriel') {
+    await page.getByRole('button', { name: /^Jouer/ }).click()
+    await page.locator('.pad.l').waitFor()
+    await wait(1500)
+    const t0 = Date.now(), seen = new Set(), done = () => page.locator('.layer.learned').isVisible()
+    await page.evaluate(() => window.images.reset())
+    while (!(await done()) && Date.now() - t0 < 60000) {
+      const at = await page.evaluate(() => { const c = document.querySelector('.pad.l .charge'), p = document.querySelector('.pad.l .parry'); return { charge: c.classList.contains('cue'), parry: p.dataset.state === 'threat' ? Number(getComputedStyle(p).getPropertyValue('--e')) : 0 } })
+      if (at.charge) {
+        await down(0, 'charge'); await wait(1650)
+        if (!seen.has('charge')) { seen.add('charge'); await shot('charge') }
+        await up(0, 'charge'); await wait(450)
+        if (seen.has('charge') && !seen.has('echo')) { seen.add('echo'); await shot('echo') }
+      } else if (at.parry > 0) {
+        await wait(Math.max(0, at.parry * 1500 - 190)); await down(0, 'parry'); await wait(60); await up(0, 'parry')
+        if (!seen.has('parade')) { seen.add('parade'); await shot('parade') }
+      }
+      await wait(40)
+    }
+    console.log(`tutoriel fini en ${((Date.now() - t0) / 1000).toFixed(0)} s :`, await done(), '|', await rate())
+    await wait(1200)
+    await shot('fin')
+    console.log('PANNEAU', (await page.locator('.layer.learned').innerText({ timeout: 500 }).catch(() => 'absent')).replace(/\n+/g, ' | '))
   }
   if (what === 'solo') {
     await page.getByRole('button', { name: /^Jouer/ }).click()
@@ -141,6 +182,16 @@ try {
     await page.locator('.sheet li .btn').nth(i).click()
     await page.locator('.hud').waitFor()
     await wait(3600)
+  }
+  if (what === 'mouvement') {
+    await page.getByRole('button', { name: /À deux/ }).click()
+    await wait(400)
+    await page.locator('.sheet li .btn').nth(Number(process.env.ARENE ?? 0)).click()
+    await page.locator('.hud').waitFor()
+    console.log('réglage mouvement réduit :', await page.locator('main.calm').count())
+    await wait(1300); await shot('compte-a'); await wait(300); await shot('compte-b')
+    await wait(2600); await shot('jeu-a'); await wait(500); await shot('jeu-b')
+    await down(0, 'charge'); await wait(1500); await up(0, 'charge'); await wait(90); await shot('poussee')
   }
   if (what === 'tailles') {
     // Une seule page, un seul match : la fenêtre change de taille en cours de partie

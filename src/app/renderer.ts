@@ -5,10 +5,17 @@ type Insets = Parameters<ArenaRenderer['setInsets']>[0]
 type Source = Parameters<ArenaRenderer['setSource']>[0]
 
 /** Contexte 3D perdu et non rendu au bout de ce délai : on passe en 2D. */
-const LOST_MS = 4000
+const LOST_MS = 1500
 /** En qualité auto, moyenne d'image plus lente que SLOW_FRAME_MS pendant SLOW_MS : on passe en 2D. */
-const SLOW_FRAME_MS = 70
+const SLOW_FRAME_MS = 50
 const SLOW_MS = 6000
+
+/** Essai sur un canvas jetable : évite les erreurs de Three.js quand WebGL 2 manque. */
+function hasWebGL2(): boolean {
+  const gl = document.createElement('canvas').getContext('webgl2')
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  return gl !== null
+}
 
 export interface ResilientRenderer extends ArenaRenderer {
   readonly mode: '3d' | '2d'
@@ -88,6 +95,7 @@ export function createGameRenderer(canvas: HTMLCanvasElement): ResilientRenderer
   }
 
   if (new URLSearchParams(location.search).get('render') === '2d') void fallback('demandé par l’adresse')
+  else if (!hasWebGL2()) void fallback('WebGL 2 absent')
   else {
     try {
       active = createRenderer(canvas)

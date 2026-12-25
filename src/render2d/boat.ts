@@ -111,7 +111,8 @@ export class Boat {
   }
 
   update(state: GameState, x: number, dt: number, calm: boolean) {
-    this.t += dt
+    // Mouvement réduit : flèches, clapotis et tirets restent dessinés, mais immobiles
+    if (!calm) this.t += dt
     for (const w of this.surge) {
       const from = w.x
       w.x += w.dir * 1900 * dt

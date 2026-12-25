@@ -104,6 +104,11 @@ onBeforeUnmount(() => off())
 .now .dot { background: var(--kaolin); border-color: var(--kaolin); color: var(--night); }
 .done .dot { border-color: var(--kaolin); color: var(--kaolin); }
 
+/* Fenêtre étroite : la coque prend toute la largeur, Passer descend en bas à droite */
+@media (max-width: 640px) and (min-height: 361px) {
+  .skip { top: auto; bottom: var(--bottom); }
+  .steps { gap: 1.1em; padding-inline: 1.1em; }
+}
 @media (max-height: 460px) {
   .steps { gap: 0.9em; padding: 0.3em 1em 0.35em; }
   .steps li:not(.now) { gap: 0; font-size: 0; }

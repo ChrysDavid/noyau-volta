@@ -12,6 +12,12 @@ const WATER: Hide = {
   metal: '#0f3b3c', metalLight: '#2c6a64', copper: '#f0826b', ivory: '#fbf6e6', ivoryShade: '#cfc4a4', glow: '#22c3bc', hot: '#d8fff6', iris: '#4ff0e0',
 }
 
+/** L'arbitre : ni terre ni eau, un pelage de sable taché. */
+const JUDGE: Hide = {
+  base: '#d99d55', light: '#efc27a', shade: '#ab6c33', deep: '#4f2e1f', soft: '#f4dcae', softShade: '#cda36c', ink: '#22110b',
+  metal: '#2b2422', metalLight: '#6b5846', copper: '#d9704c', ivory: '#fbf1dc', ivoryShade: '#d8bc8c', glow: '#ffdf8c', hot: '#fff6d8', iris: '#f7d774',
+}
+
 /** Lumière d'une arène sur les personnages : une couleur multipliée, puis un voile. */
 export interface Tint {
   mul: string
@@ -36,3 +42,4 @@ export const TINT: Record<ArenaId, Tint> = {
   ebrie: { mul: '#e2d4f0', veil: '#5a4a9a', amount: 0.1 },
 }
 export const hides = (arena: ArenaId): readonly [Hide, Hide] => [apply(EARTH, TINT[arena]), apply(WATER, TINT[arena])]
+export const judge = (arena: ArenaId): Hide => apply(JUDGE, TINT[arena])

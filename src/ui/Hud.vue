@@ -225,4 +225,13 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
   .sea .who { align-items: flex-end; }
   .hud.ended .board { opacity: 0; }
 }
+/* Fenêtre étroite : noms sur deux lignes, pause et annonces sous le tableau */
+@media (max-width: 640px) and (min-height: 361px) {
+  .board { width: calc(100vw - var(--left) - var(--right)); min-width: 0; }
+  .side { padding-inline: 1em; }
+  .who { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.12; }
+  .sea .who { flex-direction: column; align-items: flex-end; }
+  .pause { top: calc(var(--top) * 0.7 + clamp(46px, 7.4vmin, 78px) + 14px); }
+  .centre { top: calc(var(--top) * 0.7 + clamp(46px, 7.4vmin, 78px) + 78px); }
+}
 </style>

@@ -87,7 +87,7 @@ export class Director {
   }
 
   update(dt: number, time: number, coreX: number) {
-    this.mix = damp(this.mix, this.want, 3.2, dt)
+    this.mix = this.calm ? this.want : damp(this.mix, this.want, 3.2, dt)
     if (Math.abs(this.mix - this.want) < 0.0005) this.mix = this.want
     const m = this.mix, a = MENU, b = MATCH
     const k = m * m * (3 - 2 * m)

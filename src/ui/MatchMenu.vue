@@ -166,4 +166,9 @@ dt, dd { color: var(--mist); }
   .points, .road { margin-top: 0.45em; padding-top: 0.45em; }
   .note { margin-top: 0.45em; }
 }
+/* Fenêtre étroite : le panneau passe en bas, la scène reste visible au-dessus */
+@media (max-width: 640px) and (min-height: 461px) {
+  .end.right, .end.left, .learned { align-items: flex-end; justify-content: center; background: linear-gradient(0deg, rgb(11 36 35 / 0.8), rgb(11 36 35 / 0) 62%); }
+  .panel, .mid .panel { width: min(25em, 100%); }
+}
 </style>

@@ -357,7 +357,7 @@ function fit() {
 }
 function onKey(e: KeyboardEvent) {
   learnKey(e)
-  if (e.code === 'Escape' && screen.value === 'match' && !panel.value && !outcome.value && lesson.value !== 'done') return paused.value ? resume() : pause()
+  if (e.code === 'Escape' && screen.value === 'match' && !lost.value && !panel.value && !outcome.value && lesson.value !== 'done') return paused.value ? resume() : pause()
   if (!e.code.startsWith('Arrow') || (e.target as HTMLElement).tagName === 'INPUT') return
   // Flèches : passer d'un bouton à l'autre dans l'écran courant
   const box = document.querySelector('[role="dialog"]:last-of-type') ?? document.querySelector('.home')
@@ -391,7 +391,14 @@ onMounted(async () => {
   offs.push(() => clearInterval(clock))
   // Sans WebGL, ou si un décor ne charge pas, le rendu passe de lui-même en 2D
   renderer = createGameRenderer(canvas.value!)
-  offs.push(renderer.onLost((l) => (lost.value = l)), renderer.onMode((m) => (flat.value = m === '2d')))
+  offs.push(
+    renderer.onLost((l) => {
+      lost.value = l
+      // Personne ne perd une manche devant un écran noir : le match attend, puis propose de reprendre
+      if (l) pause()
+    }),
+    renderer.onMode((m) => (flat.value = m === '2d')),
+  )
   flat.value = renderer.mode === '2d'
   renderer.setQuality(settings.quality)
   renderer.setReducedMotion(settings.reducedMotion)
@@ -471,7 +478,7 @@ onBeforeUnmount(() => {
     <template v-else>
       <Lesson v-if="lesson" :touch="touch" :ended="lesson === 'done'" :inert="paused || lesson === 'done'" @skip="skipLesson" @done="endLesson" />
       <Hud v-else :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome }" :inert="paused || !!outcome" @pause="pause" />
-      <MatchMenu v-if="paused || outcome || lesson === 'done'" :key="outcome || lesson === 'done' ? 'fin' : 'pause'" :outcome="outcome" :lesson="lesson" :signed="signed"
+      <MatchMenu v-if="(paused && !lost) || outcome || lesson === 'done'" :key="outcome || lesson === 'done' ? 'fin' : 'pause'" :outcome="outcome" :lesson="lesson" :signed="signed"
         :stand="stand && !lesson && outcome ? { level: setup?.bot?.level ?? 1, max: BOOTH_MAX_LEVEL, solo: !!setup?.bot, back } : null" :inert="!!panel" @resume="resume" @replay="replay" @next="next" @sign="open('scores')" @settings="open('settings')" @quit="quit" />
     </template>
 
@@ -496,7 +503,7 @@ onBeforeUnmount(() => {
 .home.away { opacity: 0; }
 .notes { position: absolute; top: var(--top); left: var(--left); display: flex; align-items: center; gap: 0.7em; }
 .chip { display: flex; align-items: center; gap: 0.5em; padding: 0.4em 0.9em 0.4em 0.7em; background: var(--night); border-radius: 4px 14px 4px 14px; font-weight: 600; font-size: 0.92em; }
-.low { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: clamp(8px, 1.8vmin, 20px); padding: clamp(50px, 14vmin, 150px) var(--right) var(--bottom) var(--left); background: linear-gradient(0deg, var(--night) 34%, rgb(11 36 35 / 0.82) 62%, rgb(11 36 35 / 0)); }
+.low { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: clamp(8px, 1.8vmin, 20px); padding: clamp(50px, 14vmin, 150px) var(--right) var(--bottom) var(--left); background: linear-gradient(0deg, var(--night) 34%, rgb(11 36 35 / 0.82) 62%, rgb(11 36 35 / 0)); }
 .tag { max-width: 44em; text-align: center; font-size: clamp(1em, 2.3vmin, 1.35em); font-weight: 550; text-wrap: balance; }
 .modes { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(20px, 3.4vmin, 40px); }
 .modes .btn { min-height: clamp(58px, 8.4vmin, 84px); padding-inline: 1.5em; }
@@ -519,6 +526,15 @@ nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em; }
 .wait.ask { display: flex; align-items: center; gap: 1em; padding: 0.5em 0.5em 0.5em 1.3em; white-space: nowrap; }
 .rotate { position: absolute; inset: 0; z-index: 60; display: grid; align-content: center; justify-items: center; gap: 0.8em; background: var(--night); text-align: center; font-size: 1.2em; }
 .rotate svg { width: 5em; height: 5em; color: var(--core); }
+/* Fenêtre étroite : Jouer d'abord, sur toute la largeur, les deux autres dessous */
+@media (max-width: 760px) and (min-height: 461px) {
+  .modes, .stand .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; width: min(32em, 100%); gap: 20px 14px; }
+  .modes .btn, .modes .btn:first-child, .modes .btn:last-child, .stand .modes .btn { justify-self: stretch; min-width: 0; padding-inline: 1em; }
+  .low:not(.stand) .modes .main { grid-column: 1 / -1; order: -1; }
+  .modes .road { flex-wrap: wrap; gap: 0.35em 1em; }
+  .tag { margin-bottom: 8px; }
+  .podium { grid-template-columns: minmax(0, 1fr); width: min(32em, 100%); margin-bottom: 8px; }
+}
 @media (max-height: 460px) {
   .low { gap: 6px; padding-top: 46px; }
   .tag { display: none; }
