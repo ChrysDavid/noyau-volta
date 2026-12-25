@@ -181,15 +181,13 @@ export function makeHumanStrategy(opts: HumanStrategyOptions): StrategyFactory {
 
         if (parry && e?.target === player && willParry && !triedParry) {
           const targetRem = Math.max(80, Math.min(260, parryAtMs))
-          if (feintToParry) {
-            const feintNeedMs = cfg.feint.signalMs + targetRem + 20
-            if (e.remainingMs <= feintNeedMs && e.remainingMs >= cfg.feint.signalMs + 20) {
-              return [{ player, type: 'parry' }]
-            }
-          }
           const relNeedMs = uniformParryErr ? 420 : cfg.charge.recoveryMs + targetRem + 20
           if (e.remainingMs <= relNeedMs) {
-            return [{ player, type: 'chargeRelease' }]
+            // Feinte tactique : garde sa charge et pare directement. Sinon : relâche pour redevenir libre à temps.
+            if (!feintToParry) return [{ player, type: 'chargeRelease' }]
+            if (e.remainingMs > targetRem) return []
+            triedParry = true
+            return [{ player, type: 'parry' }]
           }
         }
 

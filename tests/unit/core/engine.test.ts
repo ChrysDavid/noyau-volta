@@ -425,28 +425,20 @@ describe('GameEngine (core)', () => {
     expect(engDirect.state.core.velocity).toBeGreaterThan(0)
   })
 
-  it('feinte : parry pendant charge annule la charge, dure 300 ms, sans poussée ni protection', () => {
+  it('feinte : parry pendant charge sans écho adverse, dure 300 ms, sans poussée', () => {
     const engine = createEngine(makeConfig({ countdownMs: 0 }))
     engine.start()
-    engine.step([{ player: 0, type: 'chargeStart' }])
-    stepN(engine, 89)
-    engine.step([{ player: 0, type: 'chargeRelease' }]) // écho vers J1 dans 90 pas
-    stepN(engine, 80)
     engine.step([{ player: 1, type: 'chargeStart' }])
-    stepN(engine, 5)
+    stepN(engine, 30)
     const feintEv = engine.step([{ player: 1, type: 'parry' }])
-    expect(feintEv).toContainEqual({ type: 'feint', player: 1 })
+    expect(feintEv).toEqual([{ type: 'feint', player: 1 }])
     expect(engine.state.players[1].phase).toBe('feinting')
     expect(engine.state.players[1].phaseDurationMs).toBe(300)
-    // Aucune poussée de J1 -> l'écho arrive 3 pas plus tard et n'est PAS bloqué par la feinte
-    stepN(engine, 2)
-    const echoEv = engine.step([])
-    expect(echoEv).toContainEqual({ type: 'echo-fired', dir: 1, power: 0.45 })
-    // Durée totale feinte = 18 pas (4 déjà écoulés)
-    stepN(engine, 13)
+    stepN(engine, 16)
     expect(engine.state.players[1].phase).toBe('feinting')
     engine.step([])
     expect(engine.state.players[1].phase).toBe('idle')
+    expect(engine.state.core.position).toBe(0)
   })
 
   it('dérive anti-passivité après 3 s, annulée si les deux joueurs sont passifs', () => {

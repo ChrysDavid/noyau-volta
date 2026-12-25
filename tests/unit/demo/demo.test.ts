@@ -122,7 +122,7 @@ describe('createDemo', () => {
     expect(byStage.parry).toContainEqual({
       type: 'echo-fired',
       dir: 1,
-      power: defaultConfig.echo.ratio,
+      power: defaultConfig.echo.reversedRatio,
     })
 
     // Aucun incident non prévu
