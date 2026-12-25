@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { createGameRenderer, type ResilientRenderer } from '@/app/renderer'
-import type { ArenaId, AudioEngine, GameEvent, GameMode, GameState, PwaService, ScoreEntry, Settings, Store } from '@/contracts'
+import type { ArenaId, AudioEngine, GameEvent, GameMode, GameState, PlayerId, PwaService, ScoreEntry, Settings, Store } from '@/contracts'
 import { challenges } from '@/contracts/config'
 import type { GameSession, MatchSetup } from '@/contracts/session'
 import type { DemoStage } from '@/game/demo'
 import { createI18n, I18N } from '@/i18n'
 import { extra } from '@/i18n/extra'
 import Board from './Board.vue'
-import { BOOTH_IDLE_MS, BOOTH_MAX_LEVEL, createBooth, type BoothPlayers } from './booth'
+import { BOOTH_ARENAS, BOOTH_IDLE_MS, BOOTH_MAX_LEVEL, createBooth, type BoothPlayers } from './booth'
 import { GAME, type Game } from './context'
 import CreditsSheet from './CreditsSheet.vue'
 import DuelSheet from './DuelSheet.vue'
+import { Moments } from './highlight'
 import Hud from './Hud.vue'
 import Icon from './Icon.vue'
 import { createIntro, type IntroLine } from './intro'
@@ -41,7 +42,9 @@ const x = computed(() => extra[settings.lang])
 const { snap } = usePwa(pwa)
 const game: Game = {
   session, audio, store, pwa, settings, progress,
+  moments: new Moments(),
   renderer: () => renderer,
+  flat: () => flat.value,
   save(patch) {
     store.saveSettings(patch)
     game.sync()
@@ -91,6 +94,10 @@ const roles = computed<[string, string]>(() => {
 })
 
 let tally = [newTally(), newTally()] as [ReturnType<typeof newTally>, ReturnType<typeof newTally>]
+/** Duel : matchs gagnés par chaque camp depuis qu'ils jouent ensemble. */
+let series: [number, number] = [0, 0]
+/** Vainqueur, dès la fin du match : la caméra lui garde la place que le panneau laissera. */
+let ending: PlayerId | null = null
 let timer = 0
 
 /** `s` nul : tutoriel, dans l'arène déjà affichée. */
@@ -105,6 +112,9 @@ async function start(s: MatchSetup | null) {
   clearTimeout(timer)
   keepScore()
   tally = [newTally(), newTally()]
+  game.moments.reset()
+  series = [0, 0]
+  ending = null
   setup.value = s
   lesson.value = s ? '' : 'on'
   try {
@@ -192,10 +202,13 @@ function replay() {
   audio.ui('tap')
   keepScore()
   tally = [newTally(), newTally()]
+  game.moments.reset()
   outcome.value = null
   paused.value = false
   if (lesson.value) lesson.value = 'on'
   clearTimeout(timer)
+  ending = null
+  frame()
   session.rematch()
 }
 function quit() {
@@ -208,6 +221,7 @@ function quit() {
   if (lesson.value) learned()
   lesson.value = ''
   session.stop()
+  ending = null
   screen.value = 'home'
   setup.value = null
   frame()
@@ -303,6 +317,7 @@ function watchStand() {
 
 function onEvent(e: GameEvent, s: GameState) {
   countEvent(tally, e, s)
+  game.moments.onEvent(e, s)
   if (e.type === 'paused') paused.value = true
   if (e.type === 'resumed') paused.value = false
   if (e.type !== 'match-over' || !setup.value) return
@@ -310,24 +325,33 @@ function onEvent(e: GameEvent, s: GameState) {
   const solo = !!m.bot, i = m.challenge ?? null
   const win = solo && e.winner === 0
   const before = progress.cleared
-  let unlocked: string | null = null
+  let unlocked = false
   if (win && i !== null && i + 1 > before) {
     store.saveProgress({ cleared: i + 1 })
     game.sync()
     const a = challenges[i + 1]?.arena
-    if (a && a !== m.arena) unlocked = t.value.arena[a]
+    unlocked = !!a && a !== m.arena
   }
   const side = solo ? 0 : e.winner
   const score = side === null || side === undefined ? null : scoreOf(tally[side], m.bot?.level ?? 1)
   const points = score?.points ?? 0
-  const rank = points ? store.todayScores().filter((r) => r.points >= points).length + 1 : null
+  const board = store.todayScores()
+  const rank = points ? board.filter((r) => r.points >= points).length + 1 : null
+  const above = points ? board.findLastIndex((r) => r.points > points) : -1
+  if (!solo && e.winner !== null) series[e.winner]++
   pending.value = points ? { points, mode: m.mode } : null
   signed.value = null
   if (stand.value) booth.finish(e.winner, performance.now())
   const res: Outcome = {
     rank: rank && rank <= 20 ? rank : null, fresh: win && i === before,
+    gap: above < 0 ? null : { points: board[above]!.points - points, who: board[above]!.alias, rank: above + 1 },
+    goal: !points && board[0] ? { points: board[0].points, who: board[0].alias } : null,
+    moment: game.moments.match(solo ? 0 : (e.winner ?? 0)) ?? (solo ? null : game.moments.match(e.winner === 0 ? 1 : 0)),
+    series: solo || series[0] + series[1] < 2 ? null : [...series],
     winner: e.winner, rounds: [s.players[0].roundsWon, s.players[1].roundsWon], solo, challenge: i, score, unlocked, finished: win && i === challenges.length - 1 && before < challenges.length,
   }
+  ending = e.winner
+  frame()
   // Le champion gagnant a le temps de fêter avant le panneau
   timer = window.setTimeout(() => {
     outcome.value = res
@@ -347,6 +371,11 @@ function frame() {
   if (!renderer) return
   const low = innerHeight < 500
   if (screen.value === 'intro') return renderer.setInsets({ top: 0.085, bottom: 0.17, left: 0, right: 0 })
+  if (ending !== null) {
+    // Le panneau de résultat prend le bas d'une fenêtre étroite, ou la moitié d'un téléphone couché : le vainqueur reste à côté
+    if (innerHeight <= 460) return renderer.setInsets({ top: 0.02, bottom: 0.04, left: ending ? 0.3 : 0.03, right: ending ? 0.03 : 0.3 })
+    if (innerWidth <= 640) return renderer.setInsets({ top: 0.1, bottom: 0.54, left: ending ? 0 : 0.08, right: ending ? 0.08 : 0 })
+  }
   renderer.setInsets(screen.value === 'home' ? { top: 0, bottom: low ? 0.12 : 0.1, left: 0, right: 0 } : { top: low ? 0.05 : 0.02, bottom: low && touch.value ? 0.1 : 0.04, left: 0, right: 0 })
 }
 function fit() {
@@ -380,7 +409,7 @@ onMounted(async () => {
   addEventListener('pointerdown', wake)
   addEventListener('keydown', wake)
   coarse.addEventListener('change', onPointer)
-  offs = [session.onEvent(onEvent)]
+  offs = [session.onEvent(onEvent), session.onFrame((s) => game.moments.onFrame(s))]
   for (const n of ['pointerdown', 'pointermove', 'keydown'] as const) {
     addEventListener(n, stir, { passive: true })
     offs.push(() => removeEventListener(n, stir))
@@ -477,9 +506,9 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <Lesson v-if="lesson" :touch="touch" :ended="lesson === 'done'" :inert="paused || lesson === 'done'" @skip="skipLesson" @done="endLesson" />
-      <Hud v-else :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome }" :inert="paused || !!outcome" @pause="pause" />
+      <Hud v-else :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome, off: starting }" :inert="paused || !!outcome || starting" @pause="pause" />
       <MatchMenu v-if="(paused && !lost) || outcome || lesson === 'done'" :key="outcome || lesson === 'done' ? 'fin' : 'pause'" :outcome="outcome" :lesson="lesson" :signed="signed"
-        :stand="stand && !lesson && outcome ? { level: setup?.bot?.level ?? 1, max: BOOTH_MAX_LEVEL, solo: !!setup?.bot, back } : null" :inert="!!panel" @resume="resume" @replay="replay" @next="next" @sign="open('scores')" @settings="open('settings')" @quit="quit" />
+        :stand="stand && !lesson && outcome ? { level: setup?.bot?.level ?? 1, max: BOOTH_MAX_LEVEL, solo: !!setup?.bot, back, next: BOOTH_ARENAS[booth.state.matches % BOOTH_ARENAS.length]! } : null" :inert="!!panel" @resume="resume" @replay="replay" @next="next" @sign="open('scores')" @settings="open('settings')" @quit="quit" />
     </template>
 
     <PathSheet v-if="panel === 'path'" @close="close" @start="solo" />

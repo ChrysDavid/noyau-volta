@@ -68,6 +68,11 @@ export const fr = {
     roundWon: (team: string) => `Manche pour ${team}`,
     roundNull: 'Manche nulle',
     reason: { edge: 'Bord adverse atteint', time: 'Avance au temps', overtime: 'Avance en prolongation', null: 'Aucune avance' },
+    /** Enjeu de la manche qui commence. */
+    decider: 'Manche décisive',
+    canWin: (team: string) => `${team} peut conclure`,
+    youCanWin: 'Encore une manche et c’est gagné',
+    mustWin: 'Gagne celle-ci pour rester en jeu',
   },
   intro: { label: 'Introduction', brothers: 'Deux frères se disputent la terre et l’eau.', referee: 'La hyène les départage : un noyau, un duel.', again: 'Revoir l’introduction' },
   /** Tutoriel : un geste par étape, cinq mots au plus. */
@@ -96,6 +101,18 @@ export const fr = {
     after: 'Parer pendant une charge fait une feinte. Si un écho arrive, elle pare.',
   },
   pause: { title: 'Pause', resume: 'Reprendre', restart: 'Recommencer le match', settings: 'Réglages', quit: 'Quitter le match' },
+  /** Faits marquants. `alone` : la phrase se lit sans « Manche pour… » au-dessus. */
+  moment: {
+    mine: 'Ton temps fort',
+    of: (team: string) => `Temps fort, ${team}`,
+    comeback: 'Remontée depuis le bord',
+    reversed: (n: number) => (n > 1 ? `${n} échos renversés` : 'Écho renversé'),
+    fast: (n: number, alone: boolean) => `${alone ? 'Manche gagnée' : 'Gagnée'} en ${n} s`,
+    overtime: (alone: boolean) => `${alone ? 'Manche arrachée' : 'Arrachée'} en prolongation`,
+    echo: (alone: boolean) => `${alone ? 'Manche achevée' : 'Achevée'} par l’écho`,
+    run: (n: number) => `Poussée sur ${n} % de la piste`,
+    overload: 'L’autre a surchargé',
+  },
   result: {
     win: 'Victoire',
     lose: 'Défaite',
@@ -106,8 +123,16 @@ export const fr = {
     next: 'Défi suivant',
     menu: 'Accueil',
     points: 'Points',
-    unlocked: (arena: string) => `Nouvelle arène ouverte : ${arena}`,
-    pathDone: 'Parcours terminé. Les neuf défis sont gagnés.',
+    /** Score à battre. `who` vide : score non signé. */
+    gap: (points: string, who: string, rank: number) => `Encore ${points} points pour ${who ? `passer ${who}` : `la ${rank === 1 ? '1re' : `${rank}e`} place`}`,
+    goal: (points: string, who: string) => `Score à battre : ${points}${who ? `, ${who}` : ''}`,
+    left: (n: number) => (n > 1 ? `Encore ${n} victoires` : 'Encore une victoire'),
+    toOpen: { vonkoro: 'pour ouvrir Vonkoro', bassam: 'pour ouvrir Grand-Bassam', ebrie: 'pour ouvrir la lagune Ébrié' },
+    toEnd: 'pour finir le parcours',
+    opened: 'Nouvelle arène ouverte',
+    series: (a: number, b: number) => `Série : ${a} à ${b}`,
+    pathDone: 'Parcours terminé',
+    pathAll: 'Les neuf défis sont gagnés',
     line: { rounds: 'Manches gagnées', reversed: 'Échos renversés', time: 'Secondes gagnées', level: 'Difficulté' },
     tip: {
       aggressive: 'Il charge tôt et souvent. Laisse-le surcharger, ou pare son écho.',

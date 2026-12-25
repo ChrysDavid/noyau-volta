@@ -25,7 +25,8 @@
 html, body, #app { margin: 0; height: 100%; background: var(--night); overscroll-behavior: none; }
 .nv { position: fixed; inset: 0; overflow: hidden; overflow: clip; color: var(--kaolin); font: 450 clamp(14px, 1.2vmin + 6.6px, 26px) / 1.4 'Atkinson Next', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 .nv *, .nv *::before, .nv *::after { box-sizing: border-box; }
-.nv h1, .nv h2, .nv h3, .nv p, .nv ul, .nv ol, .nv dl, .nv dd { margin: 0; padding: 0; }
+/* Sans poids : la règle d'un composant gagne toujours, quel que soit l'ordre de chargement */
+:where(.nv h1, .nv h2, .nv h3, .nv p, .nv ul, .nv ol, .nv dl, .nv dd) { margin: 0; padding: 0; }
 .nv ul, .nv ol { list-style: none; }
 :where(.nv button, .nv input, .nv select) { font: inherit; color: inherit; }
 .nv .display { font-family: 'Anybody', 'Atkinson Next', sans-serif; font-weight: 800; font-stretch: 95%; line-height: 1.02; }

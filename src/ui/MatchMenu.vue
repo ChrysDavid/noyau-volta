@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { PlayerId } from '@/contracts'
+import type { ArenaId, PlayerId } from '@/contracts'
 import { challenges, defaultConfig } from '@/contracts/config'
 import { useI18n } from '@/i18n'
 import { extra } from '@/i18n/extra'
 import { useGame } from './context'
+import type { Moment } from './highlight'
 import Icon from './Icon.vue'
+import { preview } from './previews'
 import { POINTS, type Score } from './score'
 import Steps from './Steps.vue'
 
@@ -16,12 +18,20 @@ export interface Outcome {
   solo: boolean
   challenge: number | null
   score: Score | null
-  unlocked: string | null
+  /** Une arène vient de s'ouvrir. */
+  unlocked: boolean
   finished: boolean
   /** Rang du score aujourd'hui, nul s'il n'entre pas au classement. */
   rank: number | null
   /** Le défi vient d'être gagné pour la première fois. */
   fresh: boolean
+  moment: Moment | null
+  /** Score juste au-dessus : points qui manquent, son auteur (vide : pas signé), sa place. */
+  gap: { points: number; who: string; rank: number } | null
+  /** Aucun point : le meilleur score à battre. */
+  goal: { points: number; who: string } | null
+  /** Matchs gagnés par chaque camp depuis le début du duel, à partir du deuxième. */
+  series: [number, number] | null
 }
 /** Mode stand : niveau du robot et secondes avant le retour à l'accueil. */
 export interface Stand {
@@ -29,6 +39,8 @@ export interface Stand {
   max: number
   solo: boolean
   back: number | null
+  /** Arène du match suivant. */
+  next: ArenaId
 }
 /** `lesson` : 'on' pendant le tutoriel, 'done' quand les trois gestes sont acquis. */
 const props = defineProps<{ outcome: Outcome | null; lesson?: '' | 'on' | 'done'; stand?: Stand | null; signed?: string | null }>()
@@ -62,6 +74,32 @@ const lines = computed(() => {
     ...(s.factor > 1 ? [{ name: l.level, calc: `× ${s.factor.toLocaleString(t.value.lang === 'English' ? 'en' : 'fr')}` }] : []),
   ]
 })
+const told = computed(() => {
+  const m = o.value?.moment, w = t.value.moment
+  if (!m) return null
+  const text = m.kind === 'fast' ? w.fast(m.n, true) : m.kind === 'reversed' || m.kind === 'run' ? w[m.kind](m.n) : m.kind === 'overtime' || m.kind === 'echo' ? w[m.kind](true) : w[m.kind]
+  return { text, who: o.value!.solo ? w.mine : w.of(t.value.team[m.player]), icon: m.kind === 'reversed' ? 'parry' : m.kind === 'echo' ? 'echo' : m.kind === 'run' ? 'charge' : 'trophy' } as const
+})
+const chase = computed(() => {
+  const v = o.value, r = t.value.result
+  if (v?.gap) return r.gap(nf.value.format(v.gap.points), v.gap.who, v.gap.rank)
+  return v?.goal ? r.goal(nf.value.format(v.goal.points), v.goal.who) : ''
+})
+/** Ce qui attend le joueur : la prochaine arène, et ce qu'il reste à gagner pour l'ouvrir. */
+const ahead = computed(() => {
+  const v = o.value, r = t.value.result, name = t.value.arena
+  if (!v) return null
+  if (props.stand) return { kind: 'open', arena: props.stand.next, title: name[props.stand.next], text: x.value.booth.upNext } as const
+  const c = game.progress.cleared
+  if (v.finished) return { kind: 'new', arena: 'ebrie', title: r.pathDone, text: r.pathAll } as const
+  if (v.challenge === null || c >= challenges.length) return null
+  const here = challenges[c]!.arena
+  if (v.unlocked) return { kind: 'new', arena: here, title: name[here], text: r.opened } as const
+  const next = challenges.findIndex((d, i) => i > c && d.arena !== here)
+  if (next < 0) return { kind: 'open', arena: here, title: r.left(challenges.length - c), text: r.toEnd } as const
+  const to = challenges[next]!.arena
+  return { kind: 'shut', arena: to, title: r.left(next - c), text: r.toOpen[to] } as const
+})
 // Les points montent vite, puis se posent
 const shown = ref(0)
 let raf = 0
@@ -86,21 +124,27 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
   <div class="layer" :class="o ? ['end', o.winner === 0 ? 'right' : 'left'] : lesson === 'done' ? 'learned' : 'mid'" role="dialog" aria-modal="true" :aria-label="title">
     <div class="panel">
       <h2 class="display">{{ title }}</h2>
-      <template v-if="o">
-        <p class="rounds"><span class="display tnum">{{ t.result.score(o.rounds[0], o.rounds[1]) }}</span><span v-if="stand?.solo">{{ x.booth.level(stand.level, stand.max) }}</span></p>
+      <div v-if="o" class="told">
+        <p class="rounds"><span class="display tnum">{{ t.result.score(o.rounds[0], o.rounds[1]) }}</span><span v-if="stand?.solo">{{ x.booth.level(stand.level, stand.max) }}</span><span v-else-if="o.series" class="tnum">{{ t.result.series(...o.series) }}</span></p>
         <div v-if="o.score && o.score.points > 0" class="points">
           <p class="sum"><span class="display tnum" :aria-label="`${o.score.points} ${t.result.points}`">{{ nf.format(shown) }}</span><small>{{ t.result.points }}</small></p>
           <button v-if="signed == null" class="btn" @click="emit('sign')">{{ x.scores.sign }}</button>
           <p v-else class="signed"><Icon name="check" />{{ signed ? x.scores.signed(signed) : x.scores.saved }}</p>
-          <p v-if="o.rank" class="rank">{{ x.scores.rank(o.rank) }}</p>
+          <p v-if="o.rank || chase" class="rank"><b v-if="o.rank">{{ x.scores.rank(o.rank) }}</b><span v-if="chase">{{ chase }}</span></p>
           <dl>
             <div v-for="l in lines" :key="l.name"><dt>{{ l.name }}</dt><dd class="tnum">{{ l.calc }}</dd></div>
           </dl>
         </div>
-        <p v-if="o.challenge !== null" class="road"><Steps :cleared="game.progress.cleared" :fresh="o.fresh ? o.challenge : null" />{{ t.home.pathSub(game.progress.cleared, challenges.length) }}</p>
-        <p v-if="o.finished" class="note">{{ t.result.pathDone }}</p>
-        <p v-else-if="o.unlocked" class="note">{{ t.result.unlocked(o.unlocked) }}</p>
+        <p v-else-if="chase" class="rank alone">{{ chase }}</p>
+        <p v-if="told" class="fact"><Icon :name="told.icon" /><span class="two"><b>{{ told.text }}</b><small>{{ told.who }}</small></span></p>
         <p v-if="tip" class="note">{{ tip }}</p>
+      </div>
+      <div v-if="o" class="then">
+        <div v-if="ahead" class="ahead" :class="ahead.kind" :style="{ '--view': preview(ahead.arena, game.flat()) }">
+          <span v-if="ahead.kind === 'shut'" class="shutter"><Icon name="lock" /></span>
+          <p><b class="display">{{ ahead.title }}</b> <span>{{ ahead.text }}</span></p>
+          <Steps v-if="!stand" :cleared="game.progress.cleared" :fresh="o.fresh ? o.challenge : null" />
+        </div>
         <div class="acts">
           <button v-if="stand" ref="main" class="btn main" @click="emit('next')">{{ x.booth.next }}</button>
           <button v-else-if="hasNext" ref="main" class="btn main" @click="emit('next')">{{ t.result.next }}</button>
@@ -109,7 +153,7 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
           <button class="btn" @click="emit('quit')">{{ t.result.menu }}</button>
         </div>
         <p v-if="stand && stand.back !== null" class="back tnum" role="timer">{{ x.booth.backIn(stand.back) }}</p>
-      </template>
+      </div>
       <template v-else-if="lesson === 'done'">
         <p class="note">{{ t.learn.goal }}</p>
         <p class="note memo"><Icon name="feint" /><span>{{ t.memo.after }}</span></p>
@@ -151,12 +195,32 @@ h2 { font-size: clamp(2em, 7.4vmin, 3.6em); font-weight: 900; }
 .sum { display: flex; align-items: baseline; gap: 0.4em; }
 .sum .display { font-size: clamp(2.1em, 5.4vmin, 3em); color: var(--core); }
 .sum small { color: var(--mist); }
-.rank { grid-column: 1 / -1; font-weight: 650; }
+.rank { grid-column: 1 / -1; display: grid; line-height: 1.32; }
+.rank b { font-weight: 700; }
+.rank b + span { color: var(--mist); }
+.rank.alone { margin-top: 0.7em; padding-top: 0.7em; border-top: 2px solid var(--line); font-weight: 650; }
+/* Un souvenir du match : l'icône du geste, ce qui s'est passé, à qui */
+.fact { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.8em; margin-top: 0.75em; }
+.fact svg { width: 2em; height: 2em; color: var(--core); }
+.fact .two { display: grid; line-height: 1.22; }
+.fact b { font-weight: 700; font-size: 1.1em; }
+.fact small { color: var(--mist); font-size: 0.9em; }
+/* La suite : l'arène à ouvrir, en vraie image, et le chemin qui reste */
+.ahead { position: relative; display: grid; align-content: end; gap: 0.4em; min-height: clamp(104px, 21vmin, 210px); margin: 1.1em 9px 0; padding: 0.6em 0.95em 0.8em; background: linear-gradient(0deg, var(--night) 18%, rgb(11 36 35 / 0.72) 46%, rgb(11 36 35 / 0) 76%), var(--view) 50% 34% / cover; border-radius: 6px 22px 6px 22px; }
+.ahead p { display: grid; line-height: 1.22; }
+.ahead b { font-size: 1.4em; -webkit-text-stroke: 0.2em var(--night); paint-order: stroke fill; }
+.ahead p span { font-weight: 550; text-shadow: 0 0 4px var(--night), 0 0 4px var(--night); }
+/* Encore fermée : un cadenas, sans cacher l'image */
+.shutter { position: absolute; top: -1px; right: -1px; display: grid; place-items: center; width: 2.6em; height: 2.6em; background: var(--night); border-radius: 0 22px 0 14px; }
+.new { box-shadow: 0 0 0 3px var(--night), 0 0 0 6px var(--core); animation: reveal 0.7s 0.45s cubic-bezier(0.3, 0.8, 0.3, 1) backwards; }
+.new b { color: var(--core); }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(-8px); } }
 .signed { display: flex; align-items: center; gap: 0.4em; font-weight: 650; }
+/* Le détail du calcul, seulement s'il y a la place */
 dl { grid-column: 1 / -1; margin-top: 0.35em; font-size: 0.92em; }
+@media (max-height: 799px), (max-width: 640px) { dl { display: none; } }
 dl > div { display: flex; justify-content: space-between; gap: 1em; padding: 0.12em 0; }
 dt, dd { color: var(--mist); }
-.road { display: flex; align-items: center; gap: 0.9em; margin-top: 0.9em; padding-top: 0.8em; border-top: 2px solid var(--line); }
 .back { margin-top: 0.9em; text-align: center; color: var(--mist); }
 .note { margin-top: 0.8em; }
 .memos { display: grid; gap: 0.5em; margin-top: 1.2em; padding-top: 0.9em; border-top: 2px solid var(--line); }
@@ -167,15 +231,24 @@ dt, dd { color: var(--mist); }
 .end .acts, .learned .acts { grid-template-columns: 1fr 1fr; }
 .end .acts .main, .learned .acts .main { grid-column: 1 / -1; margin-bottom: 0.4em; }
 .end .acts .main + .btn:last-child { grid-column: 1 / -1; }
+/* Deux cadres clairs l'un sur l'autre se confondraient */
+.end .new + .acts { margin-top: 2em; }
 @keyframes up { from { transform: translateY(18px); opacity: 0; } }
 @media (max-height: 460px) {
   .panel { padding: 0.8em 1.2em 1em; }
   .mid .panel { width: min(38em, 82vw); }
   .mid .acts { grid-template-columns: 1fr 1fr; }
   .acts { margin-top: 1em; }
-  dl { display: none; }
-  .points, .road { margin-top: 0.45em; padding-top: 0.45em; }
-  .note { margin-top: 0.45em; }
+  .points, .rank.alone { margin-top: 0.45em; padding-top: 0.45em; }
+  .note, .fact { margin-top: 0.55em; }
+  /* Téléphone couché : ce qui s'est passé à gauche, la suite à droite */
+  .end .panel { width: min(41em, 74vw); display: grid; grid-template: auto 1fr / 1fr 1fr; column-gap: 1.5em; }
+  .end h2, .told { grid-column: 1; }
+  .then { grid-area: 1 / 2 / 3; display: grid; align-content: space-between; }
+  .told { align-content: start; }
+  .ahead { min-height: 120px; margin-top: 0.3em; }
+  .end .new + .acts { margin-top: 1.6em; }
+  .ahead .steps9 { display: none; }
 }
 /* Fenêtre étroite : le panneau passe en bas, la scène reste visible au-dessus */
 @media (max-width: 640px) and (min-height: 461px) {

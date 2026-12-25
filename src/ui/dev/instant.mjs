@@ -57,27 +57,50 @@ Object.assign(scenes, {
   avantVictoire: { play: win, stop: scenes.relanceVictoire.stop },
   neuf: { play: '', stop: `s.phase === 'countdown' && s.tick >= 4` },
 })
+// Après une manche et au résultat. GAGNES : défis déjà gagnés ; SCORES : [["Kofi",2140],…]
+const shownFor = (n) => `document.querySelector('.layer.end') && (m.f = (m.f ?? 0) + 1) > ${n}`
+const winRight = win.replaceAll('players[0]', 'players[1]').replaceAll('KeyA', 'KeyK')
+Object.assign(scenes, {
+  finManche: { play: win, stop: `s.phase === 'round-over' && s.phaseRemainingMs < 1500` },
+  enjeu: { play: win, stop: `s.phase === 'countdown' && s.round === 2 && s.phaseRemainingMs < 1900` },
+  decisive: { play: `if (s.players[0].roundsWon) { ${winRight} } else { ${win} }`, stop: `s.phase === 'countdown' && s.round === 3 && s.phaseRemainingMs < 1900` },
+  finMatch: { play: win, stop: `s.phase === 'match-over' && (m.f = (m.f ?? 0) + 1) > 40` },
+  duelResultat: { play: win, stop: shownFor(100) },
+  duelSerie: { play: `if (s.phase === 'match-over' && !m.n && document.querySelector('.layer.end')) { m.n = 1; m.f = 0; document.querySelector('.layer.end .btn.main').click() } ${win}`, stop: `m.n && ${shownFor(100)}` },
+  soloGagne: { solo: 1, dort: 1, play: win, stop: shownFor(100) },
+  soloPerdu: { solo: 1, play: '', stop: shownFor(100) },
+  // Le vrai robot, sans y toucher : l'écho qu'il envoie, à mi-chemin puis au dernier temps
+  robotEcho: { solo: 1, play: '', stop: `s.echo?.target === 0 && s.echo.remainingMs <= 560` },
+  robotPare: { solo: 1, play: '', stop: `s.echo?.target === 0 && s.echo.remainingMs <= 180` },
+  standGagne: { stand: 0, dort: 1, play: win, stop: shownFor(100) },
+  standDuel: { stand: 1, play: win, stop: shownFor(100) },
+  // Le défi suivant ouvre une autre arène (GAGNES=2 ou 5)
+  areneSuivante: { solo: 1, dort: 1, play: win, stop: scenes.relanceVictoire.stop, then: `document.querySelector('.layer.end .btn.main').click()`, wait: 60 },
+  areneSuivante500: { solo: 1, dort: 1, play: win, stop: scenes.relanceVictoire.stop, then: `document.querySelector('.layer.end .btn.main').click()`, wait: 500 },
+})
 const browser = await chromium.launch({ executablePath: exe, headless: false, args: ['--headless=new', '--mute-audio', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] })
 mkdirSync(dir, { recursive: true })
 try {
   for (const size of sizes.split(',')) {
     const [width, height] = size.split('x').map(Number)
     const ctx = await browser.newContext({ viewport: { width, height }, locale: lang === 'en' ? 'en-GB' : 'fr-FR', hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 })
-    await ctx.addInitScript(([lang, calm]) => {
-      localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: { lang, reducedMotion: calm, quality: 'medium' }, progress: { cleared: 6, introSeen: true, helpSeen: true }, scores: [] }))
+    await ctx.addInitScript(([lang, calm, cleared, scores]) => {
+      localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: { lang, reducedMotion: calm, quality: 'medium' }, progress: { cleared, introSeen: true, helpSeen: true }, scores: scores.map(([alias, points], i) => ({ alias, points, mode: 'solo', at: Date.now() - 1000 * i - 1000 })) }))
       // Le jeu demande chaque image ici : on peut les retenir
       const raf = window.requestAnimationFrame.bind(window)
       window.requestAnimationFrame = (cb) => raf((t) => (window.gel ? undefined : cb(t)))
-    }, [lang, calm])
+    }, [lang, calm, +(process.env.GAGNES ?? 6), JSON.parse(process.env.SCORES ?? '[]')])
     const page = await ctx.newPage()
     page.on('pageerror', (e) => console.log('EXCEPTION', e.message))
     page.on('console', (m) => m.type() === 'error' && console.log('erreur', m.text().slice(0, 300)))
     for (const name of names.split(',')) {
       const sc = scenes[name]
       if (!sc) { console.log('scène inconnue', name); continue }
-      await page.goto(`http://localhost:5181/src/ui/dev/app.html${mode === '2d' ? '?render=2d' : ''}`, { timeout: 90000 })
+      await page.goto(`http://localhost:5181/src/ui/dev/app.html?${mode === '2d' ? 'render=2d&' : ''}${sc.dort ? 'robot=dort' : ''}${sc.stand === undefined ? '' : '#stand'}`, { timeout: 90000 })
       await page.locator('.cover.gone').waitFor({ state: 'attached', timeout: 90000 })
       if (sc.tuto) await page.getByRole('button', { name: /^Tutoriel|^Tutorial/ }).click()
+      else if (sc.stand !== undefined) await page.locator('.home .stand .modes .btn').nth(sc.stand).click()
+      else if (sc.solo) await page.locator('.home .modes .main').click()
       else {
         await page.getByRole('button', { name: /^À deux|^Two players/ }).first().click()
         await page.locator('.sheet li .btn').nth(['vonkoro', 'bassam', 'ebrie'].indexOf(arena)).click()

@@ -1,5 +1,6 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { FAR, NEAR, VIEW_HALF } from './layout'
+import { Margins } from './margins'
 import { damp, lerp, Spring } from './util'
 
 export interface Insets {
@@ -41,7 +42,7 @@ export class Director {
   calm = false
   private w = 16
   private h = 9
-  private ins: Insets = { top: 0, bottom: 0, left: 0, right: 0 }
+  private margins = new Margins()
   private mix = 0
   private want = 0
   private kx = new Spring(0, 320, 17)
@@ -73,6 +74,7 @@ export class Director {
     this.cueName = null
     this.cueMix = this.follow = 0
     for (const s of [this.kx, this.ky, this.zoom]) s.set(0)
+    this.margins.jump()
     return cut
   }
 
@@ -81,11 +83,12 @@ export class Director {
     this.h = h
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
+    this.margins.jump()
   }
 
   /** Marges occupées par l'interface (0..1 de l'écran) : le cadrage se fait dans l'espace libre. */
   insets(i: Insets) {
-    this.ins = i
+    this.margins.set(i)
   }
 
   /** Impulsion courte, dans le sens de la poussée. */
@@ -97,6 +100,8 @@ export class Director {
   }
 
   update(dt: number, time: number, coreX: number) {
+    this.margins.step(dt, this.calm)
+    const ins = this.margins.now
     this.mix = this.calm ? this.want : damp(this.mix, this.want, 3.2, dt)
     if (Math.abs(this.mix - this.want) < 0.0005) this.mix = this.want
     const m = this.mix, a = MENU, b = MATCH
@@ -118,7 +123,7 @@ export class Director {
     const pitch = MathUtils.degToRad(pick('pitch'))
     const yaw = MathUtils.degToRad(pick('yaw') + Math.sin(time * 0.11) * lerp(5, 0.5, k) * drift * (1 - f))
     const tan = Math.tan(MathUtils.degToRad(FOV / 2))
-    const freeW = 1 - this.ins.left - this.ins.right, freeH = 1 - this.ins.top - this.ins.bottom
+    const freeW = 1 - ins.left - ins.right, freeH = 1 - ins.top - ins.bottom
     const dW = pick('half') / (tan * (this.w / this.h) * freeW)
     const dH = pick('tall') / (2 * tan * freeH)
     this.zoom.step(0, dt)
@@ -132,7 +137,7 @@ export class Director {
     c.position.set(this.at.x + Math.sin(yaw) * Math.cos(pitch) * d + this.kx.x * 0.16, this.at.y + Math.sin(pitch) * d + this.ky.x * 0.16, Math.cos(yaw) * Math.cos(pitch) * d)
     c.lookAt(this.at.x + this.kx.x * 0.05, this.at.y + this.ky.x * 0.05, 0)
     // Objectif décentré : place le sujet au milieu de l'espace libre sans changer la perspective
-    const sx = (this.ins.left - this.ins.right) / 2, sy = (this.ins.top - this.ins.bottom) / 2
+    const sx = (ins.left - ins.right) / 2, sy = (ins.top - ins.bottom) / 2
     c.setViewOffset(this.w, this.h, -sx * this.w, -sy * this.h, this.w, this.h)
     c.updateMatrixWorld()
   }

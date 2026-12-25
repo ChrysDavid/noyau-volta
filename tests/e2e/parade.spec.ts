@@ -54,7 +54,7 @@ async function echo(page: Page) {
   await page.keyboard.up('KeyA')
 }
 
-test('écho : trois temps, parade en pleine charge, renvoi puis second renvoi', async ({ page }) => {
+test('écho : trois temps, parade en pleine charge, renvoi puis dissipation', async ({ page }) => {
   const problems = watch(page)
   await start(page)
   await echo(page)
@@ -64,9 +64,12 @@ test('écho : trois temps, parade en pleine charge, renvoi puis second renvoi', 
   await page.keyboard.up('KeyK')
   // Renversé : c'est maintenant la gauche qui doit parer
   await press(page, 'l', 3, 'KeyS')
-  await seen(page, 'r beat 3')
   await seen(page, 'r signal now')
-  await seen(page, 'r verdict hit')
+  await seen(page, 'l signal now')
+  // Seconde parade : l'écho est dissipé, il ne frappe personne
+  await page.waitForTimeout(2000)
+  expect(await page.evaluate(() => [...(window as any).seen].filter((s) => /verdict (hit|early|late)/.test(s as string)))).toEqual([])
+  await expect(page.locator('.pad .parry[data-beat]:not([data-beat=""])')).toHaveCount(0)
   expect(problems).toEqual([])
 })
 

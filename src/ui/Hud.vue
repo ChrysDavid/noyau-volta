@@ -24,6 +24,7 @@ const split = computed(() => props.solo && props.touch)
 
 const clock = ref<HTMLElement>()
 const centre = ref<HTMLElement>()
+const stake = ref<HTMLElement>()
 const words = ref<HTMLElement[]>([])
 const charge = ref<HTMLElement[]>([])
 const parry = ref<HTMLElement[]>([])
@@ -44,12 +45,24 @@ function say(el: HTMLElement | undefined, text: string, ms: number, kind = '') {
 }
 const player = (p: PlayerId, text: string, kind = '', ms = 1000) => say(words.value[p], text, ms, kind)
 
+/** Ce que cette manche a eu de marquant, ou à défaut pourquoi elle est gagnée. */
+function told(reason: string) {
+  const m = game.moments.round, w = t.value.moment
+  if (!m) return t.value.play.reason[reason as keyof typeof t.value.play.reason]
+  return m.kind === 'fast' ? w.fast(m.n, false) : m.kind === 'reversed' || m.kind === 'run' ? w[m.kind](m.n) : m.kind === 'overtime' || m.kind === 'echo' ? w[m.kind](false) : w[m.kind]
+}
+/** L'enjeu de la manche qui commence. */
+function risk([a, b]: [number, number]) {
+  const p = t.value.play
+  if (a === b) return a ? p.decider : ''
+  return props.solo ? (a ? p.youCanWin : p.mustWin) : p.canWin(t.value.team[a ? 0 : 1])
+}
 /** Nouvelle partie : aucun mot, aucune marque de la précédente. */
 function wipe(s: GameState) {
   tick = s.tick
   kept.forEach((k) => k.clear())
   rounds.value = [0, 0]
-  for (const el of [centre.value, ...words.value]) {
+  for (const el of [centre.value, stake.value, ...words.value]) {
     if (!el) continue
     el.getAnimations().forEach((a) => a.cancel())
     el.textContent = ''
@@ -65,6 +78,7 @@ function onEvent(e: GameEvent, s: GameState) {
   switch (e.type) {
     case 'countdown':
       rounds.value = [s.players[0].roundsWon, s.players[1].roundsWon]
+      if (e.value === 3) say(stake.value, risk(rounds.value), s.phaseRemainingMs + 250)
       return say(centre.value, String(e.value), 760, 'count')
     case 'round-start':
       return say(centre.value, p.go, 900, 'go')
@@ -84,7 +98,8 @@ function onEvent(e: GameEvent, s: GameState) {
       return player(e.player, p.dissipated, 'good', 1300)
     case 'round-over':
       rounds.value = [s.players[0].roundsWon, s.players[1].roundsWon]
-      return say(centre.value, `${e.winner === null ? p.roundNull : p.roundWon(t.value.team[e.winner])}\n${p.reason[e.reason]}`, 2100, 'round')
+      // Fin du match : le mot laisse la place au panneau
+      return say(centre.value, `${e.winner === null ? p.roundNull : p.roundWon(t.value.team[e.winner])}\n${told(e.reason)}`, s.phase === 'match-over' ? 1450 : 2100, 'round')
   }
 }
 
@@ -148,6 +163,7 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
     <button v-if="!bare" class="btn square pause" :aria-label="t.play.pause" @click="emit('pause')"><Icon name="pause" /></button>
 
     <p ref="centre" class="centre display" role="status" />
+    <p ref="stake" class="stake display" />
     <p v-for="p in 2" :key="p" ref="words" class="word display" :class="p === 1 ? 'l' : 'r'" />
 
     <div v-for="p in humans" :key="p" class="pad" :class="p ? 'r' : 'l'" @contextmenu.prevent>
@@ -165,6 +181,8 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
 
 <style scoped>
 .hud { position: absolute; inset: 0; pointer-events: none; }
+/* L'arène se prépare : pas de marques du match d'avant sur le rideau */
+.hud.off { opacity: 0; }
 .hud button { pointer-events: auto; }
 
 /* Tableau de marque : une coque, le chrono au milieu */
@@ -192,6 +210,8 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
 .centre[data-kind='count'] { font-size: clamp(3.2em, 17vmin, 11em); font-weight: 900; line-height: 0.9; color: var(--core); }
 .centre[data-kind='round']::first-line { font-size: 1em; }
 .centre[data-kind='round'] { font-size: clamp(1.6em, 6.4vmin, 4.2em); }
+/* L'enjeu, sous les chiffres du départ */
+.stake { position: absolute; left: 0; right: 0; top: calc(var(--top) * 0.7 + clamp(46px, 7.4vmin, 78px) + clamp(3.2em, 17vmin, 11em) * 0.92 + 1.6vmin); padding: 0 4vw; text-align: center; text-wrap: balance; opacity: 0; font-size: clamp(1.25em, 4vmin, 2.6em); color: var(--kaolin); -webkit-text-stroke: 0.2em var(--night); paint-order: stroke fill; }
 .word { position: absolute; top: 31%; width: 34vw; opacity: 0; white-space: pre-line; font-size: clamp(1.3em, 4.4vmin, 2.9em); text-align: center; -webkit-text-stroke: 0.2em var(--night); paint-order: stroke fill; }
 .word.l { left: 3vw; }
 .word.r { right: 3vw; }
@@ -274,7 +294,12 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
   .side { padding-inline: 1em; }
   .who { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.12; }
   .sea .who { flex-direction: column; align-items: flex-end; }
+  /* « Maître de l'écho, niveau 2 » passe sur deux lignes au lieu de sortir du tableau */
+  .who strong { font-size: 1.05em; line-height: 1; }
+  .who small { white-space: normal; text-wrap: balance; line-height: 1.05; font-size: 0.8em; }
+  .sea small { text-align: right; }
   .pause { top: calc(var(--top) * 0.7 + clamp(46px, 7.4vmin, 78px) + 14px); }
   .centre { top: calc(var(--top) * 0.7 + clamp(46px, 7.4vmin, 78px) + 78px); }
+  .stake { top: calc(var(--top) * 0.7 + clamp(46px, 7.4vmin, 78px) + 78px + 17vmin); }
 }
 </style>

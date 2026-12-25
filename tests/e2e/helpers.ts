@@ -72,6 +72,20 @@ export async function lesson(page: Page, limit = 45_000) {
   const sign = page.locator('.lesson .sign')
   let held = 0
   const t0 = Date.now()
+  // La parade est frappée depuis la page : sur un PC chargé, l'aller-retour du pilote la ferait arriver trop tard
+  await page.evaluate(() => {
+    let last: string | undefined
+    const look = () => {
+      const move = document.querySelector<HTMLElement>('.lesson .sign')?.dataset.move
+      if (move === 'tap' && last !== 'tap') {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', bubbles: true }))
+        setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS', bubbles: true })), 60)
+      }
+      last = move
+      if (!document.querySelector('.layer.learned')) requestAnimationFrame(look)
+    }
+    look()
+  })
   while (!(await done.isVisible())) {
     if (Date.now() - t0 > limit) throw new Error('tutoriel non terminé : ' + (await page.locator('.lesson .say').innerText()))
     const move = await sign.getAttribute('data-move', { timeout: 500 }).catch(() => null)
@@ -87,9 +101,6 @@ export async function lesson(page: Page, limit = 45_000) {
     } else if (move !== 'held' && held) {
       await page.keyboard.up('KeyA')
       held = 0
-    } else if (move === 'tap') {
-      await page.keyboard.press('KeyS')
-      await page.waitForTimeout(200)
     }
     await page.waitForTimeout(25)
   }

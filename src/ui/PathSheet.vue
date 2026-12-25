@@ -4,8 +4,8 @@ import type { ArenaId } from '@/contracts'
 import { useI18n } from '@/i18n'
 import { useGame } from './context'
 import Icon from './Icon.vue'
+import { preview } from './previews'
 import Sheet from './Sheet.vue'
-import { SKIES } from './skies'
 
 /** Le parcours est une vraie suite : trois arènes dans l'ordre, trois adversaires chacune. */
 const emit = defineEmits<{ close: []; start: [index: number] }>()
@@ -19,7 +19,7 @@ const state = (i: number) => (i < game.progress.cleared ? 'done' : i === game.pr
   <Sheet :title="t.path.title" @close="emit('close')">
     <p>{{ t.path.intro }}</p>
     <section v-for="g in groups" :key="g.arena">
-      <h3 :style="{ backgroundImage: `url(${SKIES[g.arena]})` }"><span class="display">{{ t.arena[g.arena] }}</span></h3>
+      <h3 :style="{ backgroundImage: preview(g.arena, game.flat()) }"><span class="display">{{ t.arena[g.arena] }}</span></h3>
       <p class="place">{{ t.arenaPlace[g.arena] }}</p>
       <ol>
         <li v-for="c in g.items" :key="c.i">
@@ -37,7 +37,7 @@ const state = (i: number) => (i < game.progress.cleared ? 'done' : i === game.pr
 
 <style scoped>
 section { margin-top: 1.3em; }
-h3 { display: flex; align-items: end; height: 4.2em; padding: 0 0 0.35em 0.1em; background: center 70% / cover; border-radius: 4px 14px 4px 14px; overflow: hidden; }
+h3 { display: flex; align-items: end; height: 4.2em; background: center 70% / cover; border-radius: 4px 14px 4px 14px; overflow: hidden; }
 h3 span { padding: 0.15em 0.7em 0.2em; background: var(--night); font-size: 1.25em; border-radius: 0 12px 12px 0; }
 .place { margin: 0.35em 0 0.6em; color: var(--mist); }
 ol { display: grid; gap: 0.5em; }

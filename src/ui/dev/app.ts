@@ -20,7 +20,9 @@ const fake: PwaService = {
 }
 const audio = createAudio(), store = createStore(), input = createInput()
 input.setBindings(store.settings.keys)
-const session = createSession({ engine: createEngine(), input, audio, createBot, createTutorial })
+// `?robot=dort` : un adversaire qui ne joue pas, pour arriver vite aux écrans de victoire
+const asleep = new URLSearchParams(location.search).get('robot') === 'dort'
+const session = createSession({ engine: createEngine(), input, audio, createBot: asleep ? () => ({ decide: () => [], reset: () => undefined }) : createBot, createTutorial })
 // Pour les captures : instant.mjs lit l'état et fige l'image
 Object.assign(window, { jeu: { session, store } })
 createApp(App, { session, audio, store, pwa: want ? fake : createPwa() }).mount('#app')

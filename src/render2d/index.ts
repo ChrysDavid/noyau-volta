@@ -2,6 +2,7 @@ import type { ArenaId, GameEvent, GameState, Quality } from '@/contracts'
 import type { ArenaRenderer, CueName, StateSource } from '@/render'
 import { beats } from '@/render/cue'
 import { CHAMPION_X, HOOP_R, HOOP_Y, LANE, TEAM } from '@/render/layout'
+import { Margins } from '@/render/margins'
 import { REST, Slate } from '@/render/slate'
 import { clamp, damp, lerp, smooth, Spring } from '@/render/util'
 import { Boat, HULL } from './boat'
@@ -57,7 +58,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
 
   let size = { w: 1, h: 1, dpr: 1 }
   let ratio = 1
-  let insets: Insets = { top: 0, bottom: 0, left: 0, right: 0 }
+  const margins = new Margins(), insets: Insets = margins.now
   let match: Shot = matchShot(1, 1, insets), home: Shot = menuShot(1, 1, insets), shot: Shot = home
   let W = 1, H = 1
 
@@ -239,8 +240,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       if (v === 'menu') slate.home()
     },
     setInsets(i) {
-      insets = i
-      frameShots()
+      margins.set(i)
     },
     setShake: (on) => void (shakeOn = on),
     setSource: (s) => void (source = s),
@@ -253,6 +253,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     },
     resize(w, h, dpr) {
       size = { w: Math.max(w, 1), h: Math.max(h, 1), dpr: dpr || 1 }
+      margins.jump()
       measure()
       quality.restart()
       later()
@@ -277,6 +278,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       if (quality.tick(frameMs)) configure()
       const dt = clamp(frameMs / 1000, 0, 0.05)
       if (slate.turn(source, state.tick)) wipe()
+      if (margins.step(dt, calm)) frameShots()
       if (source) {
         alpha = source.advance(frameMs, onEvent)
         prev = source.prev
@@ -321,6 +323,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     heave.set(0)
     follow = fountain = 0
     ghost = null
+    margins.jump()
     if (cueMix > 0.02) menu = source ? 0 : wantMenu
     cue = null
     cueMix = 0
