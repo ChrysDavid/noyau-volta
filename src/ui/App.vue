@@ -14,6 +14,8 @@ import CreditsSheet from './CreditsSheet.vue'
 import DuelSheet from './DuelSheet.vue'
 import Hud from './Hud.vue'
 import Icon from './Icon.vue'
+import { createIntro, type IntroLine } from './intro'
+import Intro from './Intro.vue'
 import Lesson from './Lesson.vue'
 import { learnKey } from './keys'
 import MatchMenu, { type Outcome } from './MatchMenu.vue'
@@ -64,7 +66,7 @@ watch(() => settings.cameraShake, (c) => renderer?.setShake(c))
 // ───────────── Écrans ─────────────
 type Panel = 'path' | 'duel' | 'settings' | 'credits' | 'scores'
 const canvas = ref<HTMLCanvasElement>()
-const screen = ref<'home' | 'match'>('home')
+const screen = ref<'home' | 'intro' | 'match'>('home')
 const panel = ref<Panel | null>(null)
 const paused = ref(false)
 const outcome = ref<Outcome | null>(null)
@@ -122,7 +124,31 @@ const duel = (arena: ArenaId) => start({ mode: 'duel', arena })
 // ───────────── Tutoriel ─────────────
 /** Première partie : le tutoriel ouvre la voie, puis le match suit. */
 let thenPlay = false
-const play = () => (progress.helpSeen ? solo(nextIndex.value) : learn(true))
+const first = () => (progress.helpSeen ? solo(nextIndex.value) : learn(true))
+const play = () => (progress.introSeen ? first() : playIntro(first))
+
+// ───────────── Introduction ─────────────
+const story = ref<IntroLine>('brothers')
+let afterIntro: () => unknown = () => {}
+function playIntro(then: () => unknown) {
+  if (!renderer || !ready.value) return then()
+  audio.ui('tap')
+  immersive()
+  panel.value = null
+  story.value = 'brothers'
+  afterIntro = then
+  screen.value = 'intro'
+  frame()
+  renderer.setView('match')
+  renderer.setSource(createIntro((l) => (story.value = l), (e) => audio.onEvent(e), endIntro))
+}
+function endIntro() {
+  if (screen.value !== 'intro') return
+  renderer?.setSource(null)
+  store.saveProgress({ introSeen: true })
+  game.sync()
+  afterIntro()
+}
 function learn(first = false) {
   thenPlay = first
   return start(null)
@@ -320,6 +346,7 @@ const screen_ = () => window.screen
 function frame() {
   if (!renderer) return
   const low = innerHeight < 500
+  if (screen.value === 'intro') return renderer.setInsets({ top: 0.085, bottom: 0.17, left: 0, right: 0 })
   renderer.setInsets(screen.value === 'home' ? { top: 0, bottom: low ? 0.12 : 0.1, left: 0, right: 0 } : { top: low ? 0.05 : 0.02, bottom: low && touch.value ? 0.1 : 0.04, left: 0, right: 0 })
 }
 function fit() {
@@ -439,6 +466,8 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
+    <Intro v-else-if="screen === 'intro'" :line="story" @skip="endIntro" />
+
     <template v-else>
       <Lesson v-if="lesson" :touch="touch" :ended="lesson === 'done'" :inert="paused || lesson === 'done'" @skip="skipLesson" @done="endLesson" />
       <Hud v-else :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome }" :inert="paused || !!outcome" @pause="pause" />
@@ -450,7 +479,7 @@ onBeforeUnmount(() => {
     <DuelSheet v-else-if="panel === 'duel'" @close="close" @start="duel" />
     <SettingsSheet v-else-if="panel === 'settings'" :in-match="screen === 'match'" :flat="flat" @close="close" />
     <ScoresSheet v-else-if="panel === 'scores'" :last="pending" @close="close" @saved="onSaved" />
-    <CreditsSheet v-else-if="panel === 'credits'" @close="close" />
+    <CreditsSheet v-else-if="panel === 'credits'" @close="close" @intro="playIntro(quit)" />
 
     <p v-if="!ready || starting" class="wait" role="status">{{ t.loading }}</p>
     <p v-else-if="lost" class="wait" role="alert">{{ t.scene.lost }}</p>

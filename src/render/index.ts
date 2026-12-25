@@ -5,7 +5,7 @@ import { loadTexture } from './assets'
 import { Champion } from './champion'
 import { Core } from './core'
 import { digitAtlas } from './digits'
-import { Director, type Insets } from './director'
+import { Director, type CueName, type Insets } from './director'
 import { EchoRing } from './echo'
 import { Effects } from './effects'
 import { Gates } from './gates'
@@ -16,6 +16,7 @@ import { LANE, LAYER } from './layout'
 import { Particles } from './particles'
 import { Post } from './post'
 import { AutoQuality, guessTier, PRESETS } from './quality'
+import { Referee } from './referee'
 import { createShared } from './shared'
 import { Shield } from './shield'
 import { Sky } from './sky'
@@ -45,7 +46,11 @@ export interface ArenaRenderer extends GameRenderer {
   onLost(cb: (lost: boolean) => void): () => void
   readonly arena: ArenaId | null
 }
+export type { CueName }
 export interface StateSource {
+  /** Plan de caméra et présence de l'arbitre, pour l'introduction. Le rendu 2D peut les ignorer. */
+  readonly cue?: CueName
+  readonly referee?: boolean
   readonly prev: GameState
   readonly state: GameState
   advance(ms: number, emit: (e: GameEvent) => void): number
@@ -80,6 +85,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   const gauges = [new Gauge(0, shared), new Gauge(1, shared)] as const
   const shields = [new Shield(0, shared), new Shield(1, shared)] as const
   const effects = new Effects(particles, director, champions)
+  const referee = new Referee(shared)
   const sun = new DirectionalLight('#fff', 3)
   const hemi = new HemisphereLight('#fff', '#888', 0)
   sun.castShadow = true
@@ -89,7 +95,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   sun.shadow.normalBias = 0.03
   sun.shadow.radius = 3
   scene.add(sky.mesh, lane.root, gates.mesh, core.root, core.loose, echo.mesh, particles.mesh, sun, sun.target, hemi)
-  for (const x of [...champions]) scene.add(x.root)
+  for (const x of [...champions, referee]) scene.add(x.root)
   for (const x of gauges) scene.add(x.mesh)
   for (const x of shields) scene.add(x.root)
   // Chaque couche a son passage ; les lumières comptent dans tous, sinon three recompile les matières
@@ -110,6 +116,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   let wantCurtain = 0
   let disposed = false
   let shownQuality = ''
+  let crew: Promise<void> | null = null
   const lostCbs = new Set<(l: boolean) => void>()
   const at = new Vector3()
 
@@ -156,6 +163,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
     sun.intensity = l.key.power
     const rim = new Color(l.rim.color)
     champions.forEach((c) => c.setLight(rim, l.rim.power, 1))
+    referee.setLight(rim, l.rim.power)
     lane.setLook(l.lane)
     hull.setLook(l.hull)
     water?.setLook(l.water, s.set.shore)
@@ -171,6 +179,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   const onEvent = (e: GameEvent) => {
     for (const c of champions) c.onEvent(e)
     for (const s of shields) s.onEvent(e)
+    referee.onEvent(e)
     core.onEvent(e)
     lane.onEvent(e)
     hull.onEvent(e)
@@ -245,6 +254,8 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       quality.restart()
       post.reset()
       wantCurtain = 0
+      // L'arbitre arrive après la première image : elle ne retarde pas l'accueil
+      crew ??= referee.load().then(() => gl.compileAsync(referee.root, director.camera, scene)).then(() => undefined, () => undefined)
     },
     setView(v) {
       wantMenu = v === 'menu' ? 1 : 0
@@ -303,10 +314,12 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       const x = pos * LANE
       for (let i = 0; i < 2; i++) {
         const p = state.players[i as 0 | 1]
-        champions[i]!.update(p, x, live, calm)
+        champions[i]!.update(p, x, live, calm, state.phase === 'playing' ? pos : 0, state.echo?.target === i)
         gauges[i]!.update(p, champions[i]!.anchor, live, clamp(620 / size.h, 0.92, 1.45), calm)
+        if (film?.cue) gauges[i]!.mesh.visible = false
         shields[i]!.update(p, live)
       }
+      referee.update(state, wantMenu === 1 && !film, film ? !!film.referee : null, director.half, director.camera, live, calm)
       echo.update(menu > 0.5 || state.phase !== 'playing' ? null : state.echo, core.root.position.x, core.root.position.y, live)
       lane.update(state, x, live)
       hull.update(state, live)
@@ -322,6 +335,8 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       if (curtain < 0.004) curtain = 0
       u.uCurtain!.value.x = curtain
       u.uTime!.value = t
+      const won = state.phase === 'match-over' && wantMenu === 0 && !film ? state.matchWinner : null
+      director.cue(film ? (film.cue ?? null) : won === null ? null : won ? 'winWater' : 'winEarth')
       director.update(dt, t, x)
       const cam = director.camera
       sky.update(cam)
@@ -340,7 +355,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       canvas.removeEventListener('webglcontextrestored', cbBack)
       if (stage) disposeStage(stage)
       stage = null
-      for (const x of [...champions, ...gauges, ...shields, core, lane, hull, gates, echo, particles, sky, post, water]) x?.dispose()
+      for (const x of [...champions, referee, ...gauges, ...shields, core, lane, hull, gates, echo, particles, sky, post, water]) x?.dispose()
       digits.dispose()
       detail?.dispose()
       sun.dispose()

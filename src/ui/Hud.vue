@@ -162,8 +162,8 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
 .pause { position: absolute; top: calc(var(--top) * 0.7); right: var(--right); }
 
 /* Annonces */
-.centre { position: absolute; left: 50%; top: 27%; width: 90vw; margin-left: -45vw; text-align: center; white-space: pre-line; opacity: 0; font-size: clamp(2em, 9vmin, 6em); color: var(--kaolin); -webkit-text-stroke: 0.16em var(--night); paint-order: stroke fill; }
-.centre[data-kind='count'] { font-size: clamp(4em, 24vmin, 15em); font-weight: 900; color: var(--core); }
+.centre { position: absolute; left: 50%; top: calc(var(--top) * 0.7 + clamp(46px, 7.4vmin, 78px) + 1.6vmin); width: 90vw; margin-left: -45vw; text-align: center; white-space: pre-line; opacity: 0; font-size: clamp(2em, 9vmin, 6em); color: var(--kaolin); -webkit-text-stroke: 0.16em var(--night); paint-order: stroke fill; }
+.centre[data-kind='count'] { font-size: clamp(3.2em, 17vmin, 11em); font-weight: 900; line-height: 0.9; color: var(--core); }
 .centre[data-kind='round']::first-line { font-size: 1em; }
 .centre[data-kind='round'] { font-size: clamp(1.6em, 6.4vmin, 4.2em); }
 .word { position: absolute; top: 31%; width: 34vw; opacity: 0; font-size: clamp(1.3em, 4.4vmin, 2.9em); text-align: center; -webkit-text-stroke: 0.2em var(--night); paint-order: stroke fill; }

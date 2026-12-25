@@ -1,4 +1,4 @@
-// Joue le vrai jeu et capture les écrans : node src/ui/dev/play.mjs <dossier> <accueil|menus|reglages|arenes|tutoriel|scores|stand|solo|duel> <LxH> [tactile] [url]
+// Joue le vrai jeu et capture les écrans : node src/ui/dev/play.mjs <dossier> <accueil|menus|reglages|arenes|intro|tutoriel|scores|stand|depart|manche|solo|duel> <LxH> [tactile] [url]
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
@@ -17,7 +17,7 @@ if (process.env.SCORES) await page.addInitScript((n) => {
   const scores = names.slice(0, n).map((alias, i) => ({ alias, points: [3420, 2890, 2450, 2100, 1980, 1620, 1240, 900, 640, 500][i], mode: ['booth', 'solo', 'duel'][i % 3], at: Date.now() - (i + 1) * 60000 }))
   localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: {}, progress: { cleared: 4, introSeen: true, helpSeen: true }, scores }))
 }, Number(process.env.SCORES))
-if (process.env.GAGNES) await page.addInitScript((n) => localStorage.getItem('noyau-volta:save:v1') ?? localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: {}, progress: { cleared: n, introSeen: true, helpSeen: true }, scores: [] })), Number(process.env.GAGNES))
+if (process.env.GAGNES) await page.addInitScript(([n, q]) => localStorage.getItem('noyau-volta:save:v1') ?? localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: q ? { quality: q } : {}, progress: { cleared: n, introSeen: true, helpSeen: true }, scores: [] })), [Number(process.env.GAGNES), process.env.QUALITE])
 const problems = []
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${m.type()}: ${m.text().slice(0, 300)}`))
 page.on('pageerror', (e) => problems.push('EXCEPTION ' + e.message))
@@ -123,10 +123,23 @@ try {
       await wait(1500)
     }
   }
+  if (what === 'intro') {
+    // Premier lancement complet : l'introduction s'enchaîne seule avec le tutoriel
+    await page.getByRole('button', { name: /^Jouer|^Play/ }).click()
+    const t0 = Date.now()
+    const shots = (process.env.INSTANTS ?? '600,3000,5400').split(',').map(Number)
+    for (const ms of shots) { await wait(Math.max(0, ms - (Date.now() - t0))); await shot(String(ms).padStart(4, '0')) }
+    await page.locator('.lesson').waitFor({ timeout: 15000 })
+    console.log('introduction puis tutoriel en', ((Date.now() - t0) / 1000).toFixed(1), 's')
+    await wait(400); await shot('tutoriel')
+  }
   if (what === 'tutoriel') {
     // Joue le tutoriel en lisant seulement ce qui est affiché, comme un joueur
     const t0 = Date.now()
     await page.getByRole('button', { name: /^Jouer|^Play/ }).click()
+    await page.locator('.film').waitFor()
+    await wait(300)
+    await page.locator('.film .btn').click()
     await page.locator('.lesson').waitFor()
     const read = () => page.evaluate(() => {
       const s = document.querySelector('.sign'), w = document.querySelector('.words')
@@ -200,12 +213,27 @@ try {
     console.log('scores', JSON.stringify(await page.evaluate(() => JSON.parse(localStorage.getItem('noyau-volta:save:v1') ?? '{}').scores)))
     await page.getByRole('button', { name: 'Quitter le mode stand' }).click(); await wait(500); console.log('adresse', page.url())
   }
+  if (what === 'depart') {
+    // Le compte à rebours et la première seconde, cadrés avec le vrai affichage
+    await page.getByRole('button', { name: /^Jouer|^Play/ }).click()
+    await page.locator('.hud').waitFor()
+    for (const ms of (process.env.INSTANTS ?? '900,1100,1500').split(',')) { await wait(Number(ms)); await shot('t' + ms) }
+  }
+  if (what === 'manche') {
+    // Fin de manche avec le vrai affichage : perdue sans rien faire, puis gagnée
+    await page.getByRole('button', { name: /^Jouer|^Play/ }).click()
+    const won = (n) => page.waitForFunction((n) => document.querySelectorAll('.pips i.won').length >= n, n, { timeout: 60000 })
+    await won(1); await wait(900); await shot('perdue')
+    let stop = false
+    const play = (async () => { for (let i = 0; !stop && i < 40; i++) { await down(0, 'charge'); await wait(i % 2 ? 1150 : 1750); await up(0, 'charge'); await wait(60) } })()
+    await won(2); await wait(900); await shot('gagnee'); stop = true; await play
+  }
   if (what === 'solo') {
     await page.getByRole('button', { name: /^Jouer/ }).click()
     await page.locator('.hud').waitFor()
     await wait(1500)
     await shot('depart')
-    let n = 0, shotCharge = false, shotEcho = false, paused = false
+    let n = 0, shotCharge = false, shotEcho = false, paused = false, shotRound = false
     const t0 = Date.now()
     while (!(await over()) && Date.now() - t0 < 150000) {
       await down(0, 'charge')
@@ -215,7 +243,8 @@ try {
       if (hold > 1500 && !shotEcho) { await wait(420); await shot('echo'); shotEcho = true }
       const e = await page.locator('.pad.l .parry').evaluate((el) => (el.dataset.state === 'threat' ? Number(getComputedStyle(el).getPropertyValue('--e')) : 0))
       if (e > 0) { await wait(Math.max(0, e * 1500 - 170)); await down(0, 'parry'); await wait(60); await up(0, 'parry') }
-      if (!paused && Date.now() - t0 > 12000) {
+      if (!shotRound && (await page.locator('.pips i.won').count())) { await wait(500); await shot('manche'); shotRound = true }
+      if (!paused && Date.now() - t0 > 12000 && !(await over())) {
         paused = true
         await page.keyboard.press('Escape'); await wait(400); await shot('pause')
         await page.getByRole('button', { name: 'Reprendre' }).click(); await wait(300)

@@ -10,6 +10,8 @@ import { hides } from '../look'
 import { fade, line, type G } from '../paint'
 import { paint, SCENERY } from '../scenery'
 import { backdrop } from '../view'
+import { createRenderer2D } from '..'
+import { BUDGETS } from '../quality'
 import { Waves } from '../waves'
 import { stateOf } from './scenes'
 
@@ -90,6 +92,26 @@ echo.update(echoing.echo, 1)
 measure('écho', () => stage(() => { g.translate(0, -142); echo.draw(g, ',', 'sans-serif', 30, true) }))
 measure('jauge', () => stage(() => { g.translate(-600, -350); gauge.draw(g, 1, false) }))
 measure('aplat transparent 300 px', () => { g.fillStyle = fade('#102030', 0.4); g.fillRect(100, 100, 300, 300) })
+// Image complète du vrai rendu, essais entrelacés : seule la comparaison entre lignes compte si la machine est occupée
+const whole = document.createElement('canvas'), r = createRenderer2D(whole), seen: Record<string, number[]> = {}
+r.setView('match')
+r.resize(W, H, 1)
+const wg = whole.getContext('2d') as G, both2 = { ...echoing, players: busy.players }
+for (const q of ['high', 'medium', 'low'] as const) {
+  r.setQuality(q)
+  await r.setArena(arena)
+  for (let i = 0; i < 90; i++) r.render(rest, rest, 1, 50)
+  for (const stamps of [true, false, true, false]) {
+    BUDGETS[{ high: 2, medium: 1, low: 0 }[q]]!.stamps = stamps
+    for (let i = 0; i < 24; i++) {
+      const t = performance.now()
+      r.render(both2, both2, 1, 1000 / 60)
+      wg.getImageData(0, 0, 1, 1)
+      if (i > 3) (seen[`image ${q}${stamps ? ' gardée' : ' redessinée'}`] ??= []).push(performance.now() - t)
+    }
+  }
+}
+for (const [n, l] of Object.entries(seen)) out[n] = Math.round(median(l) * 100) / 100
 document.querySelector('#o')!.textContent = JSON.stringify(out, null, 1)
 Object.assign(window, { cout: out })
 document.title = 'ok'

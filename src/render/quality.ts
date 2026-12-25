@@ -20,7 +20,7 @@ export interface Preset {
 }
 export const PRESETS: Record<Tier, Preset> = {
   low: { dpr: 1, maxH: 720, part: 1, sharp: 0.6, bloom: false, shadow: 0, particles: 0.35, mirror: 0, foliage: 0.4 },
-  medium: { dpr: 1.5, maxH: 1080, part: 1, sharp: 0.45, bloom: true, shadow: 1024, particles: 0.7, mirror: 0.33, foliage: 0.7 },
+  medium: { dpr: 1.5, maxH: 1080, part: 1, sharp: 0.45, bloom: true, shadow: 1024, particles: 0.7, mirror: 0.33, foliage: 0.58 },
   high: { dpr: 2, maxH: 1600, part: 1.25, sharp: 0.35, bloom: true, shadow: 2048, particles: 1, mirror: 0.5, foliage: 1 },
 }
 const ORDER: Tier[] = ['low', 'medium', 'high']
@@ -28,6 +28,7 @@ const ORDER: Tier[] = ['low', 'medium', 'high']
 /**
  * Mode auto : part de l'estimation et juge sur la part d'images lentes, pas sur la moyenne,
  * pour qu'un accroc isolé (chargement, notification, capture) ne dégrade pas l'image.
+ * Sous 24 images/s, il change de palier dès la première mesure, sans attendre confirmation.
  */
 export class AutoQuality {
   tier: Tier
@@ -35,11 +36,16 @@ export class AutoQuality {
   scale = 1
   private auto = true
   private slow = 0
+  private severe = 0
   private n = 0
+  private span = 0
   private bad = 0
   private good = 0
   private retry = 1
   private hold = 1.5
+  /** Mesures fluides exigées avant de remonter ; triplées après une remontée ratée, pour ne pas osciller. */
+  private need = 9
+  private raised = false
 
   constructor(private guess: Tier) {
     this.tier = guess
@@ -50,13 +56,15 @@ export class AutoQuality {
     this.tier = q === 'auto' ? this.guess : q
     this.scale = 1
     this.retry = 1
+    this.need = 9
+    this.raised = false
     this.restart()
   }
 
   /** Ignore les images qui suivent un chargement ou un retour d'onglet. */
   restart(seconds = 1.5) {
     this.hold = seconds
-    this.slow = this.n = this.good = this.bad = 0
+    this.slow = this.severe = this.n = this.span = this.good = this.bad = 0
   }
 
   /** Renvoie vrai si le palier ou l'échelle a changé. */
@@ -67,14 +75,26 @@ export class AutoQuality {
       return false
     }
     if (ms > 20.5) this.slow++
-    if (++this.n < 50) return false
+    if (ms > 42) this.severe++
+    this.span += ms
+    if (++this.n < 50 && (this.span < 1100 || this.n < 6)) return false
     const share = this.slow / this.n
+    const crawling = this.severe / this.n > 0.5
     const i = ORDER.indexOf(this.tier)
-    this.slow = this.n = 0
+    this.slow = this.severe = this.n = this.span = 0
+    if (crawling && (i > 0 || this.scale > 0.6)) {
+      this.good = this.bad = 0
+      this.scale = i > 0 ? 1 : 0.6
+      if (i > 0) this.tier = ORDER[i - 1]!
+      this.hold = 0.5
+      return true
+    }
     if (share > 0.22) {
       this.good = 0
       if (++this.bad < 2) return false
       this.bad = 0
+      if (this.raised) this.need = Math.min(120, this.need * 3)
+      this.raised = false
       if (this.scale > 0.75) this.scale = Math.max(0.72, this.scale - (share > 0.6 ? 0.18 : 0.1))
       else if (i > 0) {
         this.tier = ORDER[i - 1]!
@@ -85,8 +105,9 @@ export class AutoQuality {
     }
     this.bad = 0
     this.good = share < 0.05 ? this.good + 1 : 0
-    if (this.good < 9) return false
+    if (this.good < this.need) return false
     this.good = 0
+    this.raised = true
     if (this.scale < 1) this.scale = Math.min(1, this.scale + 0.1)
     else if (i < ORDER.indexOf(this.guess) && this.retry > 0) {
       // Une seule nouvelle chance de retrouver le palier de départ

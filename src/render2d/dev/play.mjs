@@ -1,5 +1,6 @@
 // Vrai jeu, vrai moteur, WebGL réellement absent.
-// node src/render2d/dev/play.mjs <dossier> <accueil|solo|duel|arenes|tutoriel> [LxH] [tactile] [ralentissement]
+// node src/render2d/dev/play.mjs <dossier> <accueil|solo|duel|arenes|tailles|bascule> [LxH] [tactile] [ralentissement]
+// bascule : démarre en 3D, coupe le contexte WebGL en plein match et attend la reprise en 2D
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
@@ -9,7 +10,7 @@ const URL_JEU = process.env.URL_JEU ?? 'http://localhost:5183/src/render2d/dev/j
 const KEY = 'noyau-volta:save:v1', KEYS = { charge: ['KeyA', 'KeyK'], parry: ['KeyS', 'KeyL'] }
 const [width, height] = size.split('x').map(Number), touch = mode === 'tactile'
 mkdirSync(dir, { recursive: true })
-const browser = await chromium.launch({ channel: 'chromium', args: ['--mute-audio', '--disable-gpu', '--disable-software-rasterizer', '--disable-3d-apis'] })
+const browser = await chromium.launch({ channel: 'chromium', args: ['--mute-audio', ...(what === 'bascule' ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--disable-gpu', '--disable-software-rasterizer', '--disable-3d-apis'])] })
 const context = await browser.newContext({ viewport: { width, height }, locale: 'fr-FR', hasTouch: touch, isMobile: touch, deviceScaleFactor: Number(process.env.DPR ?? (touch ? 2 : 1)), reducedMotion: process.env.CALME ? 'reduce' : 'no-preference' })
 const page = await context.newPage()
 const problems = []
@@ -132,6 +133,49 @@ try {
       await page.locator('.home').waitFor()
       await wait(900)
     }
+  }
+  const canvases = () => page.evaluate(() => [...document.querySelectorAll('canvas')].map((c) => `${c.width}x${c.height}${getComputedStyle(c).display === 'none' ? ' caché' : ' visible'}${c.dataset.rendu ? ' ' + c.dataset.rendu : ''}`).join(' | '))
+  const duel = async (i) => {
+    await page.getByRole('button', { name: /À deux/ }).click()
+    await wait(400)
+    await page.locator('.sheet li .btn').nth(i).click()
+    await page.locator('.hud').waitFor()
+    await wait(3600)
+  }
+  if (what === 'tailles') {
+    // Une seule page, un seul match : la fenêtre change de taille en cours de partie
+    await duel(Number(process.env.ARENE ?? 0))
+    for (const s of (process.env.TAILLES ?? '667x375,844x390,1024x768,1920x1080,2560x1080,390x844,800x1200').split(',')) {
+      const [w, h] = s.split('x').map(Number)
+      if (await over()) { await page.locator('.layer.end .btn.main').click(); await wait(3800) }
+      await page.setViewportSize({ width: w, height: h })
+      await wait(1500)
+      await page.evaluate(() => window.images.reset())
+      await down(0, 'charge'); await wait(1560)
+      await page.screenshot({ path: join(dir, `t-${s}-arme.png`) })
+      await up(0, 'charge'); await wait(420)
+      await page.screenshot({ path: join(dir, `t-${s}-echo.png`) })
+      console.log(s, await canvases(), '| débordement horizontal', await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+    }
+  }
+  if (what === 'bascule') {
+    await duel(Number(process.env.ARENE ?? 0))
+    const state = async () => `${await canvases()} ; chrono ${await page.locator('.clock').innerText({ timeout: 300 }).catch(() => '?')} ; ${await page.locator('.layer, .wait').first().innerText({ timeout: 300 }).then((x) => x.replace(/\n+/g, ' / ').slice(0, 120)).catch(() => 'aucun panneau')}`
+    await down(0, 'charge'); await wait(1300); await up(0, 'charge'); await wait(300)
+    console.log('3D :', await state())
+    await shot('avant')
+    await page.evaluate(() => { const c = document.querySelector('canvas'); (c.getContext('webgl2') ?? c.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext() })
+    const t0 = Date.now()
+    for (const ms of [600, 2000, 2500, 2500]) { await wait(ms); console.log(`+${((Date.now() - t0) / 1000).toFixed(1)} s :`, await state()) }
+    await shot('apres')
+    const go = page.getByRole('button', { name: 'Reprendre' })
+    if (await go.isVisible().catch(() => false)) { await go.click(); await wait(600) }
+    await down(0, 'charge'); await wait(1500); await shot('reprise-arme'); await up(0, 'charge'); await wait(400); await shot('reprise-echo')
+    console.log('repris :', await state())
+    while (!(await over()) && Date.now() - t0 < 120000) { await down(0, 'charge'); await wait(1300); await up(0, 'charge'); await wait(200) }
+    await wait(900)
+    await shot('resultat')
+    console.log('RESULTAT', await result(), '|', await canvases())
   }
 } catch (e) {
   problems.push('SCRIPT ' + String(e.message).slice(0, 600))

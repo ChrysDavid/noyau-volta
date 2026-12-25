@@ -19,7 +19,7 @@ export interface Budget {
   waves: number
   sparks: number
 }
-const BUDGETS: readonly Budget[] = [
+export const BUDGETS: readonly Budget[] = [
   { parallax: false, fore: false, detail: false, contour: false, stamps: true, waves: 0.5, sparks: 45 },
   { parallax: false, fore: true, detail: true, contour: true, stamps: true, waves: 1, sparks: 90 },
   { parallax: true, fore: true, detail: true, contour: true, stamps: false, waves: 1, sparks: 170 },
@@ -44,14 +44,13 @@ export class AutoQuality {
   private frames = 0
   private bad = 0
   private calmMs = 0
-  private refused = new Set<number>()
   private trial: { avg: number; scale: number } | null = null
   private shrinkable = true
 
   constructor(
     readonly start: number,
-    /** Vrai si réduire la finesse peut rapporter : écran dense ou carte graphique disponible. */
-    private canShrink: () => boolean,
+    /** Finesses de secours, de la plus grande à la plus petite. Au processeur seule la moitié convient : agrandie deux fois, sans lissage. */
+    private steps: () => readonly number[],
   ) {
     this.tier = start
   }
@@ -66,7 +65,7 @@ export class AutoQuality {
     this.auto = q === 'auto'
     this.tier = q === 'low' ? 0 : q === 'medium' ? 1 : q === 'high' ? 2 : this.start
     this.scale = 1
-    this.refused.clear()
+    this.tried.clear()
     this.trial = null
     this.shrinkable = true
     this.restart()
@@ -79,7 +78,7 @@ export class AutoQuality {
 
   /** Renvoie vrai si le niveau ou la finesse vient de changer. */
   tick(ms: number): boolean {
-    if (!this.auto || ms <= 0 || ms > 400) return false
+    if (!this.auto || ms <= 0 || ms > 1000) return false
     if (this.settle > 0) {
       this.settle -= ms
       return false
@@ -106,22 +105,28 @@ export class AutoQuality {
       this.bad = 0
       this.settle = 400
       if (this.tier > 0) {
-        this.refused.add(this.tier--)
+        this.tier--
         return true
       }
-      if (avg > 26 && this.shrinkable && this.scale > 0.55 && this.canShrink()) {
+      const next = this.steps().find((s) => s < this.scale)
+      if (next && this.shrinkable && avg > (next === 0.5 ? 36 : 26)) {
         this.trial = { avg, scale: this.scale }
-        this.scale = this.scale > 0.8 ? 0.75 : 0.55
+        this.scale = next
         return true
       }
       return false
     }
     this.bad = 0
     this.calmMs += WINDOW_MS
-    if (this.calmMs > RETRY_MS && this.scale === 1 && this.tier < this.start && !this.refusedTwice(this.tier + 1)) {
-      this.calmMs = 0
-      this.tier++
-      return true
+    if (this.calmMs > RETRY_MS) {
+      // Le ralentissement venait peut-être d'ailleurs : on retente la pleine finesse, puis le niveau du dessus
+      const goal = this.scale < 1 ? -1 : this.tier + 1
+      if (goal <= this.start && !this.refusedTwice(goal)) {
+        this.calmMs = 0
+        if (goal < 0) this.scale = 1
+        else this.tier++
+        return true
+      }
     }
     return false
   }

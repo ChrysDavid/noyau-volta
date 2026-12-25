@@ -62,6 +62,7 @@ export const fr = {
     roundNull: 'Manche nulle',
     reason: { edge: 'Bord adverse atteint', time: 'Avance au temps', overtime: 'Avance en prolongation', null: 'Aucune avance' },
   },
+  intro: { label: 'Introduction', brothers: 'Deux frères se disputent la terre et l’eau.', referee: 'La hyène les départage : un noyau, un duel.', again: 'Revoir l’introduction' },
   /** Tutoriel : un geste par étape, cinq mots au plus. */
   learn: {
     name: 'Tutoriel',

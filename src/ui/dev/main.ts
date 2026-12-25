@@ -1,6 +1,7 @@
 import type { ArenaId, Quality } from '@/contracts'
 import { createRenderer } from '@/render'
 import { PRESETS, type Preset } from '@/render/quality'
+import { createIntro } from '../intro'
 import { createMock, type SceneName } from './mock'
 
 /**
@@ -36,7 +37,11 @@ const loop = (now: number) => {
 const banc = {
   renderer,
   mock,
-  arena: (id: ArenaId) => renderer.setArena(id),
+  /** L'arbitre se charge juste après la première arène : on l'attend avant de capturer. */
+  arena: async (id: ArenaId) => {
+    await renderer.setArena(id)
+    await new Promise((r) => setTimeout(r, 1500))
+  },
   quality: (v: Quality) => renderer.setQuality(v),
   /** Rejoue la scène jusqu'à son instant clé, puis fige l'image. */
   async shot(name: SceneName | 'menu') {
@@ -53,6 +58,17 @@ const banc = {
       if (i % 30 === 29) await new Promise((r) => requestAnimationFrame(r))
     }
   },
+  /** Introduction figée à l'instant demandé. */
+  async intro(ms: number) {
+    running = false
+    renderer.setView('match')
+    renderer.setSource(createIntro(() => undefined, () => undefined, () => undefined))
+    for (let t = 0; t < ms; t += 1000 / 60) {
+      mock.advance(1000 / 60)
+      if (Math.round(t * 0.06) % 30 === 29) await new Promise((r) => requestAnimationFrame(r))
+    }
+  },
+  film: (on: boolean) => on || renderer.setSource(null),
   play(name: SceneName) {
     renderer.setView('match')
     mock.play(name)

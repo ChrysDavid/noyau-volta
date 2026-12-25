@@ -19,8 +19,9 @@ try {
     for (const a of list) {
       await page.evaluate((id) => window.banc.arena(id), a)
       for (const n of names.split(',')) {
-        await page.evaluate((s) => window.banc.shot(s), n)
-        const path = join(dir, `${a}-${n}-${size}.png`)
+        // `intro:3200` : l'introduction à 3,2 s
+        await page.evaluate((s) => { if (s.startsWith('intro')) return window.banc.intro(+s.slice(5)); window.banc.film(false); return window.banc.shot(s) }, n.replace(':', ''))
+        const path = join(dir, `${a}-${n.replace(':', '')}-${size}.png`)
         await page.screenshot({ path })
         console.log(path, JSON.stringify(await page.evaluate(() => window.banc.renderer.stats())))
       }

@@ -45,7 +45,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   const g = canvas.getContext('2d', { alpha: false }) as G | null
   if (!g) throw new Error('Canvas 2D indisponible')
   const gpu = accelerated()
-  const quality = new AutoQuality(!gpu && (navigator.hardwareConcurrency || 4) <= 2 ? 1 : 2, () => gpu || size.dpr > 1.2)
+  const quality: AutoQuality = new AutoQuality(!gpu && (navigator.hardwareConcurrency || 4) <= 2 ? 1 : 2, () => (gpu ? [0.75, 0.55] : size.w * ratio >= 1200 || quality.scale < 1 ? [0.5] : []))
 
   const champions: readonly [Champion, Champion] = [new Elephant(), new Hippo()]
   const gauges = [new Gauge(0), new Gauge(1)] as const
@@ -59,6 +59,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   let W = 1, H = 1
 
   let arena: ArenaId | null = null
+  let wanted: ArenaId | null = null
   let set: Backdrop | null = null
   /** Décor fondu en une image, pour les niveaux sans parallaxe. */
   let flat: HTMLCanvasElement | null = null
@@ -139,12 +140,12 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   function float() {
     if (arena && area) waves.bake(SCENERY[arena], area, quality.budget.waves)
   }
-  /** Nouvelle taille : l'ancien décor reste à l'écran, étiré, le temps de repeindre. */
+  /** Nouvelle taille : l'ancien décor reste à l'écran, étiré, le temps de repeindre. Sert aussi l'arène demandée avant la première taille. */
   function later() {
     clearTimeout(repaint)
-    if (!arena || !area || job || (area.w === W && area.h === H)) return
-    const id = arena
-    repaint = window.setTimeout(() => void dress(id), 140)
+    const id = arena ?? wanted
+    if (!id || job || size.w <= 1 || (arena && area && area.w === W && area.h === H)) return
+    repaint = window.setTimeout(() => void dress(id), arena ? 140 : 0)
   }
 
   // ───────────── Événements ─────────────
@@ -209,6 +210,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     },
     setArena(id) {
       if (disposed) return Promise.resolve()
+      wanted = id
       if (job?.id === id) return job.done
       if (!job && arena === id) return Promise.resolve()
       clearTimeout(repaint)
@@ -355,7 +357,9 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       if (sw > 0 && sh > 0) g!.drawImage(l.canvas, sx, sy, sw, sh, Math.max(x, 0), Math.max(y, 0), sw, sh)
     } else if (area) {
       const k = Math.max(W / area.w, H / area.h)
+      g!.imageSmoothingEnabled = gpu
       g!.drawImage(l.canvas, W / 2 + (l.x - area.w / 2) * k, l.y * k, l.canvas.width * k, l.canvas.height * k)
+      g!.imageSmoothingEnabled = true
     }
   }
 
@@ -447,9 +451,12 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     }
     sparks.draw(c)
     const big = Math.max(clamp((620 * ratio) / H, 0.92, 1.45), Math.min((116 * ratio) / (2.44 * s), 2))
+    // L'interface écrit « Écho prêt » à 31 % de la hauteur : la jauge se range juste au-dessus
+    const foot = shot.deck + (GAUGE_Y + 27 * big) * cm, line31 = H * 0.31
+    const lift = foot > line31 && foot - 92 * big * cm < line31 + Math.min(W, H) * 0.06 ? (foot - line31) / cm : 0
     for (const i of [0, 1] as const) {
       c.save()
-      c.translate((i ? 1 : -1) * Math.min(STAND * 0.985, ((W / 2) / cm) - 138 * big), GAUGE_Y)
+      c.translate((i ? 1 : -1) * Math.min(STAND * 0.985, ((W / 2) / cm) - 138 * big), GAUGE_Y - lift)
       gauges[i].draw(c, big, calm)
       c.restore()
     }

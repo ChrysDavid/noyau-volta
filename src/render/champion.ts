@@ -68,27 +68,81 @@ const vPart = new Vector3()
 const EYE_VS = /* glsl */ `varying vec3 vP; varying vec3 vN; varying vec3 vV;
 void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.); vN = normalize(mat3(modelMatrix) * position); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`
 const EYE_FS = /* glsl */ `varying vec3 vP; varying vec3 vN; varying vec3 vV;
-uniform vec3 uGaze, uIris, uSkin, uSunDir; uniform float uLid, uFrown, uDaze, uTime, uGlow;
+uniform vec3 uGaze, uIris, uSkin, uSunDir; uniform float uLid, uFrown, uDaze, uTime, uGlow, uWide, uSmile;
 void main() {
   vec3 p = normalize(vP); vec3 n = normalize(vN);
   vec3 up = normalize(vec3(0., 1., 0.) - uGaze * uGaze.y), side = cross(up, uGaze);
   vec2 q = vec2(dot(p, side), dot(p, up)); float front = dot(p, uGaze);
   float r = front > 0. ? length(q) : 2.;
   vec3 c = vec3(.012, .010, .012);
-  float iris = smoothstep(.70, .62, r);
+  float iris = smoothstep(.70 + .08 * uWide, .62 + .08 * uWide, r);
   c = mix(c, uIris * (.55 + .75 * smoothstep(.66, .20, r)) * (1. + uGlow), iris);
   float a = atan(q.y, q.x);
   float spiral = smoothstep(.05, -.05, abs(fract(r * 3.2 - a / 6.2831 + uTime * 1.6) - .5) - .24);
-  float pupil = smoothstep(.31, .25, r);
+  float ps = .31 - .13 * uWide;
+  float pupil = smoothstep(ps, ps - .06, r);
   c = mix(c, vec3(.006), mix(pupil, spiral * iris, uDaze));
   c += vec3(1.) * smoothstep(.13, .08, length(q - vec2(-.20, .30))) * .9;
   c *= .55 + .45 * max(dot(n, uSunDir), 0.) + .25;
   // Paupiere : le regard change avec l'etat
   float lid = q.y + q.x * uFrown;
   float edge = mix(1.05, -1.05, uLid);
-  c = mix(c, uSkin * (.35 + .65 * max(dot(n, uSunDir), .15)), smoothstep(edge - .05, edge + .05, lid));
+  vec3 fold = uSkin * (.35 + .65 * max(dot(n, uSunDir), .15));
+  c = mix(c, fold, smoothstep(edge - .05, edge + .05, lid));
+  // Joie : la paupiere du bas remonte en arc
+  float cheek = mix(-1.1, .18, uSmile) - q.x * q.x * .9 * uSmile;
+  c = mix(c, fold, smoothstep(cheek + .05, cheek - .05, q.y) * step(.01, uSmile));
   gl_FragColor = vec4(c, 1.);
 }`
+
+export const bodyUniforms = () => ({
+  uTeam: { value: new Color() }, uCharge: { value: 0 }, uGlow: { value: 0.35 }, uFlash: { value: 0 }, uRim: { value: new Color(1, 1, 1) }, uRimK: { value: 0.6 },
+})
+export type BodyUniforms = ReturnType<typeof bodyUniforms>
+
+/** Peau et armure : la lumière du camp monte avec la charge, un liseré détache la silhouette du décor. */
+export function bodyMaterial(u: BodyUniforms, map: Texture, normalMap: Texture, orm: Texture, glow: Texture) {
+  const m = new MeshStandardMaterial({ map, normalMap, roughnessMap: orm, metalnessMap: orm, aoMap: orm, emissiveMap: glow, metalness: 1, roughness: 1, emissive: 0xffffff, envMapIntensity: 1 })
+  patch(m, 'champion', u, (s) => {
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform vec3 uTeam, uRim; uniform float uCharge, uGlow, uFlash, uRimK;`)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `
+        vec4 gl = texture2D(emissiveMap, vEmissiveMapUv);
+        float lit = smoothstep(gl.g - .02, gl.g + .03, uCharge);
+        float front = exp(-pow((uCharge - gl.g) * 13., 2.)) * step(.02, uCharge);
+        totalEmissiveRadiance = uTeam * gl.r * (uGlow * .5 + lit * uGlow * 3.2 + front * 5.);`)
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        float nv = saturate(dot(normal, normalize(vViewPosition)));
+        vec3 wn = inverseTransformDirection(normal, viewMatrix);
+        outgoingLight += uRim * pow(1. - nv, 2.6) * uRimK * (.35 + .65 * saturate(wn.y * .8 + .3)) * (.4 + diffuseColor.rgb);
+        outgoingLight = mix(outgoingLight, uTeam * 2.4 + .6, uFlash * (.25 + .75 * pow(1. - nv, 1.5)));
+        #include <opaque_fragment>`)
+  })
+  return m
+}
+
+export type EyeSpec = { eye: [number, number, number]; eyeR: number }
+/** Deux yeux dessinés dans un seul matériau : regard, paupières, sourcils et spirale d'étourdissement. */
+export function makeEyes(shared: Shared, head: Bone, restHead: Vector3, eye: EyeSpec['eye'], eyeR: number, iris: string, skin: string): Mesh[] {
+  const mat = new ShaderMaterial({
+    vertexShader: EYE_VS, fragmentShader: EYE_FS,
+    uniforms: {
+      uGaze: { value: new Vector3(1, 0, 0) }, uIris: { value: new Color(iris) }, uSkin: { value: new Color(skin) },
+      uSunDir: shared.uSunDir, uLid: { value: 0.1 }, uFrown: { value: 0 }, uDaze: { value: 0 }, uTime: shared.uTime, uGlow: { value: 0.2 }, uWide: { value: 0 }, uSmile: { value: 0 },
+    },
+  })
+  const geo = new SphereGeometry(1, 20, 14)
+  return [1, -1].map((s) => {
+    const m = new Mesh(geo, mat)
+    m.position.set(eye[0] - restHead.x, eye[1] - restHead.y, s * eye[2] - restHead.z)
+    m.scale.setScalar(eyeR)
+    // Regard propre à chaque œil : chaque sphère est tournée vers l'avant et l'extérieur
+    m.rotation.y = -s * 0.62
+    m.scale.z *= s
+    head.add(m)
+    return m
+  })
+}
 
 /** Un champion : rig procédural piloté par l'état, sans aucune simulation de jeu. */
 export class Champion {
@@ -105,14 +159,7 @@ export class Champion {
   private mat!: MeshStandardMaterial
   private eyes: Mesh[] = []
   private eyeMat!: ShaderMaterial
-  private readonly u = {
-    uTeam: { value: new Color() },
-    uCharge: { value: 0 },
-    uGlow: { value: 0.35 },
-    uFlash: { value: 0 },
-    uRim: { value: new Color(1, 1, 1) },
-    uRimK: { value: 0.6 },
-  }
+  private readonly u = bodyUniforms()
   // Canaux d'animation
   private lean = new Spring(0, 150, 13)
   private crouch = new Spring(0, 130, 15)
@@ -125,6 +172,12 @@ export class Champion {
   private yaw = new Spring(0, 60, 11)
   private guard = 0
   private daze = 0
+  private fear = 0
+  private hope = 0
+  private wide = 0
+  private smile = 0
+  /** Yeux fermés un instant quand il encaisse. */
+  private wince = 0
   private charge = 0
   private lid = 0.1
   private time = Math.random() * 9
@@ -151,7 +204,7 @@ export class Champion {
       if ((o as SkinnedMesh).isSkinnedMesh) src = o as SkinnedMesh
       if ((o as Bone).isBone) this.bones[o.name] = o as Bone
     })
-    this.mat = this.material(color, normal, orm, glow)
+    this.mat = bodyMaterial(this.u, color, normal, orm, glow)
     src.material = this.mat
     src.castShadow = true
     src.receiveShadow = true
@@ -164,32 +217,14 @@ export class Champion {
       this.rest[n] = p
     }
     for (const s of ['L', 'R']) for (const t of ['F', 'H']) this.legs.push(this.leg(t, s))
-    this.makeEyes(src.userData as { eye: [number, number, number]; eyeR: number })
+    const { eye, eyeR } = src.userData as EyeSpec
+    this.eyes = makeEyes(this.shared, this.bones.head!, this.rest.head!, eye, eyeR, this.elephant ? '#FFB23E' : '#59F2E2', this.elephant ? '#8A4227' : '#2C4656')
+    this.eyeMat = this.eyes[0]!.material as ShaderMaterial
     const side = this.id === 0 ? -1 : 1
     this.root.position.set(side * CHAMPION_X, 0, 0)
     this.root.rotation.y = this.id === 0 ? -YAW[0] : Math.PI + YAW[1]
     this.root.scale.setScalar(SCALE[this.id])
     return this
-  }
-
-  private material(map: Texture, normalMap: Texture, orm: Texture, glow: Texture) {
-    const m = new MeshStandardMaterial({ map, normalMap, roughnessMap: orm, metalnessMap: orm, aoMap: orm, emissiveMap: glow, metalness: 1, roughness: 1, emissive: 0xffffff, envMapIntensity: 1 })
-    patch(m, 'champion', this.u, (s) => {
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform vec3 uTeam, uRim; uniform float uCharge, uGlow, uFlash, uRimK;`)
-        .replace('#include <emissivemap_fragment>', /* glsl */ `
-          vec4 gl = texture2D(emissiveMap, vEmissiveMapUv);
-          float lit = smoothstep(gl.g - .02, gl.g + .03, uCharge);
-          float front = exp(-pow((uCharge - gl.g) * 13., 2.)) * step(.02, uCharge);
-          totalEmissiveRadiance = uTeam * gl.r * (uGlow * .5 + lit * uGlow * 3.2 + front * 5.);`)
-        .replace('#include <opaque_fragment>', /* glsl */ `
-          float nv = saturate(dot(normal, normalize(vViewPosition)));
-          vec3 wn = inverseTransformDirection(normal, viewMatrix);
-          outgoingLight += uRim * pow(1. - nv, 2.6) * uRimK * (.35 + .65 * saturate(wn.y * .8 + .3)) * (.4 + diffuseColor.rgb);
-          outgoingLight = mix(outgoingLight, uTeam * 2.4 + .6, uFlash * (.25 + .75 * pow(1. - nv, 1.5)));
-          #include <opaque_fragment>`)
-    })
-    return m
   }
 
   private leg(tag: string, side: string): Leg {
@@ -202,28 +237,6 @@ export class Champion {
     return {
       up: this.bones[n(1)]!, low: this.bones[n(2)]!, foot: this.bones[n(3)]!, hipIn: p.clone().sub(par), foot0: f, a: a.clone().normalize(), b: b.clone().normalize(),
       la: a.length(), lb: b.length(), pole: pole.normalize(), front: tag === 'F', lift: new Spring(0, 260, 20), slide: new Spring(0, 160, 17),
-    }
-  }
-
-  private makeEyes({ eye, eyeR }: { eye: [number, number, number]; eyeR: number }) {
-    this.eyeMat = new ShaderMaterial({
-      vertexShader: EYE_VS, fragmentShader: EYE_FS,
-      uniforms: {
-        uGaze: { value: new Vector3(1, 0, 0) }, uIris: { value: new Color(this.elephant ? '#FFB23E' : '#59F2E2') }, uSkin: { value: new Color(this.elephant ? '#8A4227' : '#2C4656') },
-        uSunDir: this.shared.uSunDir, uLid: { value: 0.1 }, uFrown: { value: 0 }, uDaze: { value: 0 }, uTime: this.shared.uTime, uGlow: { value: 0.2 },
-      },
-    })
-    const geo = new SphereGeometry(1, 20, 14)
-    for (const s of [1, -1]) {
-      const m = new Mesh(geo, this.eyeMat)
-      const h = this.rest.head!
-      m.position.set(eye[0] - h.x, eye[1] - h.y, s * eye[2] - h.z)
-      m.scale.setScalar(eyeR)
-      // Regard propre à chaque œil : chaque sphère est tournée vers l'avant et l'extérieur
-      m.rotation.y = -s * 0.62
-      m.scale.z *= s
-      this.bones.head!.add(m)
-      this.eyes.push(m)
     }
   }
 
@@ -272,13 +285,31 @@ export class Champion {
           break
       }
     }
+    // Le coup vient de l'autre : il recule, ferme les yeux, les oreilles claquent
+    const hit = e.type === 'push' && e.player !== this.id ? e.power * 0.75 : 0
+    const echoHit = e.type === 'echo-fired' && (this.elephant ? e.dir < 0 : e.dir > 0) ? 0.45 + e.power * 0.6 : 0
+    const shock = Math.max(hit, echoHit)
+    if (shock > 0.12) {
+      this.lean.kick(-3.4 * shock)
+      this.head.kick(-2.6 * shock)
+      this.ears.kick(-5 * shock)
+      this.wince = 0.10 + 0.14 * shock
+    }
+    // Un écho part vers lui : il dresse la tête et écarquille les yeux
+    if (e.type === 'echo-scheduled' && e.player !== this.id) {
+      this.wide = 1
+      this.ears.kick(5)
+      this.head.kick(2.2)
+    }
+    if (e.type === 'parry-miss' && e.player === this.id) this.twist.kick(7)
     if (e.type === 'round-over') this.mood = e.winner === null ? 'play' : e.winner === this.id ? 'victory' : 'defeat'
     if (e.type === 'match-over') this.mood = e.winner === null ? 'play' : e.winner === this.id ? 'victory' : 'defeat'
     if (e.type === 'countdown' || e.type === 'round-start') this.mood = 'play'
   }
 
   /** `calm` : mouvement réduit, on garde les poses mais pas les oscillations. */
-  update(p: PlayerState, coreX: number, dt: number, calm: boolean) {
+  /** `tension` : position du noyau pendant la manche, sinon 0. `threat` : un écho arrive sur lui. */
+  update(p: PlayerState, coreX: number, dt: number, calm: boolean, tension = 0, threat = false) {
     const t = (this.time += dt)
     const E = this.elephant
     const charging = p.phase === 'charging'
@@ -294,22 +325,30 @@ export class Champion {
     const win = this.mood === 'victory' ? 1 : 0
     const lose = this.mood === 'defeat' ? 1 : 0
     const amp = calm ? 0.35 : 1
-    const breath = Math.sin(t * 1.7)
+    // Le noyau arrive sur lui : il a peur. Il touche au but : il y croit.
+    const near = (E ? -1 : 1) * tension
+    this.fear = damp(this.fear, smooth(0.3, 0.92, near) * (1 - pw * 0.7), 5, dt)
+    this.hope = damp(this.hope, smooth(0.3, 0.92, -near), 5, dt)
+    const fear = this.fear, hope = this.hope
+    this.wide = damp(this.wide, threat ? 0.75 : fear * 0.9, threat ? 14 : 5, dt)
+    this.wince = Math.max(0, this.wince - dt)
+    const breath = Math.sin(t * 1.7) + fear * Math.sin(t * 7.4) * 0.9
     const cheer = win * Math.max(0, Math.sin(t * 3.1))
 
     // Cibles de pose
-    const lean = -0.34 * pw - 0.05 * over + 0.10 * this.guard - 0.06 * lose
-    const crouch = 0.13 * pw + 0.16 * this.guard + 0.10 * this.daze + (E ? 0.30 : 0.42) * lose - 0.02 * win
-    const pitch = (E ? 0.05 : -0.05) * pw + win * (0.30 + 0.14 * cheer) - 0.06 * this.guard - 0.05 * lose
-    const head = E ? 0.24 * pw - 0.52 * this.guard - 0.30 * this.daze - 0.42 * lose + 0.34 * win : 0.40 * pw - 0.22 * this.guard - 0.24 * this.daze - 0.26 * lose + 0.46 * win
-    const ears = E ? 0.22 + 0.78 * pw + 0.55 * win - 0.35 * lose - 0.30 * this.daze + 0.6 * this.guard : 0.2 + 0.4 * pw - 0.7 * lose - 0.5 * this.daze
-    const curl = E ? 0.95 * pw + 0.55 * this.guard - 0.18 * lose + 1.25 * win : 0
-    const jaw = E ? 0 : 0.05 + 1.0 * pw + 0.38 * this.daze + win * (0.75 + 0.35 * cheer) - 0.05 * this.guard
+    const lean = -0.34 * pw - 0.05 * over + 0.10 * this.guard - 0.06 * lose - 0.17 * fear + 0.13 * hope * (1 - pw)
+    const crouch = 0.13 * pw + 0.16 * this.guard + 0.10 * this.daze + (E ? 0.30 : 0.42) * lose - 0.02 * win + 0.10 * fear
+    const pitch = (E ? 0.05 : -0.05) * pw + win * (0.30 + 0.14 * cheer) - 0.06 * this.guard - 0.05 * lose + 0.07 * fear - 0.04 * hope
+    const head = E ? 0.24 * pw - 0.52 * this.guard - 0.30 * this.daze - 0.42 * lose + 0.34 * win + 0.16 * fear - 0.10 * hope : 0.40 * pw - 0.22 * this.guard - 0.24 * this.daze - 0.26 * lose + 0.46 * win + 0.10 * fear
+    const ears = E ? 0.22 + 0.78 * pw + 0.55 * win - 0.35 * lose - 0.30 * this.daze + 0.6 * this.guard - 0.75 * fear + 0.35 * hope + 0.3 * this.wide * (1 - fear) : 0.2 + 0.4 * pw - 0.7 * lose - 0.5 * this.daze - 0.8 * fear + 0.3 * hope
+    const curl = E ? 0.95 * pw + 0.55 * this.guard - 0.18 * lose + 1.25 * win + 0.30 * fear * (1 - pw) : 0
+    const jaw = E ? 0 : 0.05 + 1.0 * pw + 0.38 * this.daze + win * (0.75 + 0.35 * cheer) - 0.05 * this.guard + 0.22 * fear * (1 - pw) + 0.16 * this.wide
     this.lean.step(lean, dt)
     this.crouch.step(crouch, dt)
     this.pitch.step(pitch, dt)
     this.head.step(head, dt)
-    this.twist.step(this.daze * Math.sin(t * 5.2) * 0.16 * amp, dt)
+    // Étourdi, il tangue ; battu, il secoue lentement la tête
+    this.twist.step((this.daze * Math.sin(t * 5.2) * 0.16 + lose * Math.sin(t * 2.2) * 0.13) * amp, dt)
     this.ears.step(ears, dt)
     this.curl.step(curl, dt)
     this.jaw.step(jaw, dt)
@@ -346,11 +385,13 @@ export class Champion {
     // Regard et lumière
     this.blink -= dt
     if (this.blink < 0) this.blink = 1.8 + Math.random() * 3.4
-    const blinking = this.blink < 0.12 ? 1 : 0
+    const blinking = this.blink < 0.12 || this.wince > 0 ? 1 : 0
     const eu = this.eyeMat.uniforms
-    this.lid = damp(this.lid, Math.max(blinking, 0.20 + 0.10 * pw + 0.30 * lose - 0.12 * win + 0.12 * this.guard), blinking ? 40 : 18, dt)
+    this.lid = damp(this.lid, Math.max(blinking, 0.20 + 0.10 * pw + 0.30 * lose - 0.12 * win + 0.12 * this.guard + 0.10 * hope - 0.24 * this.wide), blinking ? 40 : 18, dt)
     eu.uLid!.value = this.lid
-    eu.uFrown!.value = damp(eu.uFrown!.value, 0.45 * pw + 0.55 * this.guard - 0.35 * lose, 12, dt)
+    eu.uFrown!.value = damp(eu.uFrown!.value, 0.45 * pw + 0.55 * this.guard - 0.35 * lose + 0.40 * hope - 0.45 * fear, 12, dt)
+    eu.uWide!.value = this.wide
+    eu.uSmile!.value = this.smile = damp(this.smile, win, 6, dt)
     eu.uDaze!.value = this.daze
     eu.uGlow!.value = 0.35 + 1.6 * this.charge
     this.u.uCharge.value = Math.max(this.charge, win * 1.05)

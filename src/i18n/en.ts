@@ -63,6 +63,7 @@ export const en: Messages = {
     roundNull: 'No winner',
     reason: { edge: 'Rival edge reached', time: 'Ahead on time', overtime: 'Ahead in overtime', null: 'Nobody ahead' },
   },
+  intro: { label: 'Introduction', brothers: 'Two brothers fight over land and water.', referee: 'The hyena settles it: one core, one duel.', again: 'Watch the introduction again' },
   learn: {
     name: 'Tutorial',
     first: 'Three moves, then the match',

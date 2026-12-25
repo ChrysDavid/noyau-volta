@@ -10,7 +10,9 @@ try {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(dpr), locale: 'fr-FR' })
   const page = await context.newPage()
   page.on('pageerror', (e) => console.log('EXCEPTION', e.message))
-  await page.addInitScript(() => localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: { lang: 'fr' }, progress: { cleared: 0, introSeen: true, helpSeen: true }, scores: [] })))
+  await page.addInitScript((q) => localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: { lang: 'fr', ...(q ? { quality: q } : {}) }, progress: { cleared: 6, introSeen: true, helpSeen: true }, scores: [] })), process.env.QUALITE)
+  // LOGICIEL=1 : tous les canvas 2D au processeur, même avec une carte graphique
+  if (process.env.LOGICIEL) await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, k === '2d' ? { ...o, willReadFrequently: true } : o) } })
   await page.goto(process.env.URL_JEU ?? 'http://localhost:5183/src/render2d/dev/jeu.html', { timeout: 90000 })
   await page.locator('.cover.gone').waitFor({ state: 'attached', timeout: 90000 })
   if (Number(slow) > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(slow) })
