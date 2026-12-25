@@ -1,16 +1,19 @@
-// Images par seconde, 1920x1080, qualité auto, 20 s par arène : node tests/e2e/scripts/cadence.mjs <dist> <3d|2d>
+// Images par seconde, qualité auto, 20 s par arène : node tests/e2e/scripts/cadence.mjs <dist> <3d|2d> [ralentissement] [LxH]
 import { execSync } from 'node:child_process'
 import { URL_APP, duel, launch, quit, ready, save, say, seed, serve, watch } from './lib.mjs'
 
-const [dist, mode] = process.argv.slice(2)
+const [dist, mode, rate = '1', size = '1920x1080'] = process.argv.slice(2)
+const [width, height] = size.split('x').map(Number)
 const load = () => execSync('powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).LoadPercentage; (Get-Counter \'\\GPU Engine(*engtype_3D)\\Utilization Percentage\' -ErrorAction SilentlyContinue).CounterSamples | Measure-Object CookedValue -Sum | ForEach-Object { [int]$_.Sum }"').toString().trim().replace(/\s+/g, ' / GPU ')
 const stop = await serve(dist)
 say('Charge au repos, processeur % / GPU % :', load())
 const browser = await launch(mode)
 const log = []
-const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } })
+const context = await browser.newContext({ viewport: { width, height } })
 await seed(context, save({ settings: { quality: 'auto' }, progress: { cleared: 9 } }))
 const page = await context.newPage(); watch(page, log)
+if (rate !== '1') await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(rate) })
+say(mode, size, 'processeur ralenti', rate, 'fois')
 await page.goto(URL_APP); await ready(page)
 for (const [i, name] of ['vonkoro', 'bassam', 'ebrie'].entries()) {
   await duel(page, i); await page.waitForTimeout(3000)

@@ -40,7 +40,7 @@ for (const [label, touch] of SIZES.filter((s) => !only || only.split(',').includ
   const shot = async (n) => {
     const bad = await check(page)
     if (bad.length) say(label, n, bad.slice(0, 8))
-    await page.screenshot({ path: join(CAPTURES, `v2-${mode}-aff-${label}-${n}.png`) })
+    await page.screenshot({ path: join(CAPTURES, `v3-${mode}-aff-${label}-${n}.png`) })
   }
   const press = (s) => page.locator(s).click()
   try {
@@ -62,7 +62,7 @@ for (const [label, touch] of SIZES.filter((s) => !only || only.split(',').includ
     await page.getByRole('button', { name: /Tutoriel|Apprendre/i }).click(); await page.locator('.lesson').waitFor(); await ready(page); await page.waitForTimeout(900); await shot('tutoriel')
     await page.locator('.lesson .skip').click(); await ready(page)
     await page.locator('.home nav .btn >> text=Crédits').click(); await page.getByRole('button', { name: /intro/i }).click(); await page.waitForTimeout(1900); await shot('intro')
-  } catch (e) { say(label, 'PANNE', e.message.split('\n').slice(0, 2).join(' ')); await page.screenshot({ path: join(CAPTURES, `v2-${mode}-aff-${label}-panne.png`) }) }
+  } catch (e) { say(label, 'PANNE', e.message.split('\n').slice(0, 2).join(' ')); await page.screenshot({ path: join(CAPTURES, `v3-${mode}-aff-${label}-panne.png`) }) }
   await context.close()
   say('fait', label)
 }

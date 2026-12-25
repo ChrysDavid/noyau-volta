@@ -6,7 +6,7 @@ const [dist, mode, only = ''] = process.argv.slice(2)
 const stop = await serve(dist)
 const browser = await launch(mode)
 const log = []
-const shot = (page, n) => page.screenshot({ path: join(CAPTURES, `v2-${mode}-${n}.png`) })
+const shot = (page, n) => page.screenshot({ path: join(CAPTURES, `v3-${mode}-${n}.png`) })
 const run = async (name, fn) => { try { await fn() } catch (e) { say(name, 'PANNE', e.message.split('\n').slice(0, 2).join(' ')) } }
 
 await run('mouvement réduit', async () => {

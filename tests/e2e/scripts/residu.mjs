@@ -24,7 +24,7 @@ const mess = async () => {
 const after = async (label) => {
   await page.waitForTimeout(400); await page.keyboard.up('KeyK')
   say(mode, label, JSON.stringify(await hud()))
-  await page.screenshot({ path: join(CAPTURES, `v2-${mode}-residu-${label.replace(/\W+/g, '-')}.png`) })
+  await page.screenshot({ path: join(CAPTURES, `v3-${mode}-residu-${label.replace(/\W+/g, '-')}.png`) })
   await page.waitForTimeout(3200)
   say(mode, '  après le compte à rebours', JSON.stringify(await hud()))
 }
@@ -35,7 +35,7 @@ try {
   await page.keyboard.press('Escape'); await page.waitForTimeout(400)
   await page.locator('.layer .btn').nth(1).click(); await after('Recommencer')
   await mess(); await quit(page); await duel(page); await after('quitter puis nouveau duel')
-  await mess(); await quit(page); await page.screenshot({ path: join(CAPTURES, `v2-${mode}-residu-accueil.png`) }); await duel(page, 1); await after('autre arène')
+  await mess(); await quit(page); await page.screenshot({ path: join(CAPTURES, `v3-${mode}-residu-accueil.png`) }); await duel(page, 1); await after('autre arène')
   await quit(page)
   // Réglages audio
   await page.locator('.home nav .btn >> text=Réglages').click()

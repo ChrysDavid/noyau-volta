@@ -28,7 +28,7 @@ export const NOGL = ['--mute-audio', '--disable-gpu', '--disable-software-raster
 export const launch = (mode = '3d') => chromium.launch({ channel: 'chromium', args: mode === '2d' ? NOGL : ARGS })
 /** Étire les horodatages des images : le jeu va `k` fois plus vite. */
 export const fast = (target, k) => target.addInitScript((n) => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => raf((t) => cb(t * n)) }, k)
-export const save = (over = {}) => ({ v: 1, settings: { lang: 'fr', quality: 'low', ...over.settings }, progress: { cleared: 0, introSeen: true, helpSeen: true, ...over.progress }, scores: [] })
+export const save = (over = {}) => ({ v: 1, settings: { lang: process.env.QA_LANG ?? 'fr', quality: 'low', ...over.settings }, progress: { cleared: 0, introSeen: true, helpSeen: true, ...over.progress }, scores: [] })
 /** Écrit la sauvegarde avant le premier chargement seulement. */
 export const seed = (target, data = save()) => target.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v) } catch {} }, [KEY, typeof data === 'string' ? data : JSON.stringify(data)])
 

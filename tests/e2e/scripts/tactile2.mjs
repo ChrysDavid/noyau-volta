@@ -25,7 +25,10 @@ try {
   await slide(2, 500, 150)
   await until(() => document.querySelector('.pad.l .charge')?.dataset.state === 'armed')
   say(mode, 'doigt droit glissé hors bouton : droite', await data('.pad.r .charge'), '| gauche', await data('.pad.l .charge'))
+  // La droite relâche avant de surcharger, puis recharge pendant que l'écho arrive
   await lift(1)
+  await lift(2)
+  await press(2, '.pad.r .charge')
   await slide(2, 420, 200)
   await until(() => document.querySelector('.pad.r .parry')?.dataset.beat === '3')
   const shot = page.screenshot({ path: join(CAPTURES, `v3-${mode}-tactile-signal-droite.png`) })
