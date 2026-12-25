@@ -18,9 +18,9 @@ export const ready = (page: Page) => page.locator('.cover.gone').waitFor({ state
 export const saved = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), KEY)
 
 /** Ouvre le jeu ; la sauvegarde n'est posée que si aucune n'existe. */
-export async function open(page: Page, data: string = save()) {
+export async function open(page: Page, data: string = save(), url = '/') {
   await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k!)) localStorage.setItem(k!, v!) }, [KEY, data])
-  await page.goto('/')
+  await page.goto(url)
   await ready(page)
 }
 

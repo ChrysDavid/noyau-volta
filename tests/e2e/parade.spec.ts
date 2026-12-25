@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { duel, open, playing, watch } from './helpers'
+import { duel, open, playing, save, watch } from './helpers'
 
 test.describe.configure({ mode: 'parallel' })
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'parade au clavier'))
@@ -7,7 +7,8 @@ test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'parade
 type Side = 'l' | 'r'
 
 async function start(page: Page) {
-  await open(page)
+  // Règles de parade, identiques en 2D : bien plus légère, les signes restent à l'heure
+  await open(page, save(), '/?render=2d')
   await duel(page)
   await playing(page)
   // Les signes durent moins d'une seconde : ils sont notés à chaque image, même sur un PC chargé
