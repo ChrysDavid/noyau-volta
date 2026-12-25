@@ -24,6 +24,9 @@ Object.assign(scenes, {
   encaisse: { play: `${right} if (s.echo) m.vu = s.tick`, stop: `m.vu && !s.echo && s.tick - m.vu > 14` },
   tard: { play: `${right} if (s.echo) m.vu = s.tick; if (m.vu && !s.echo && s.tick - m.vu > 12 && !m.t) { m.t = 1; m.at = s.tick; ${tap('KeyS')} }`, stop: `m.t && s.tick - m.at > 28` },
   rien: { play: `if (s.phase === 'playing' && !m.t) { m.t = 1; m.at = s.tick; ${tap('KeyS')} }`, stop: `m.t && s.tick - m.at > 26` },
+  charge190: { play: `${right} if (s.echo && s.echo.remainingMs < 900 && !m.c) { m.c = 1; k('KeyA', 1) }`, stop: `m.c && s.echo && s.echo.remainingMs <= 190` },
+  chargePare: { play: `${right} if (s.echo && s.echo.remainingMs < 1300 && !m.c) { m.c = 1; k('KeyA', 1) } if (m.c && s.echo && s.echo.remainingMs <= 200 && !m.t) { m.t = 1; m.at = s.tick; ${tap('KeyS')}; k('KeyA', 0) }`, stop: `m.t && s.tick - m.at > 20` },
+  feinter: { play: `if (s.phase === 'playing' && !m.go) { m.go = 1; k('KeyA', 1) }`, stop: `s.players[0].phaseMs > 1100 && s.players[0].phase === 'charging'` },
   charge: { play: `${right} if (s.echo && s.echo.remainingMs < 900 && !m.c) { m.c = 1; k('KeyA', 1) }`, stop: `m.c && s.echo && s.echo.remainingMs <= 480` },
   feinte: { play: `if (s.phase === 'playing') { if (!m.go) { m.go = 1; k('KeyA', 1) } if (s.players[0].phaseMs > 1700 && s.players[0].phase === 'charging' && !m.t) { m.t = 1; m.at = s.tick; ${tap('KeyS')}; k('KeyA', 0) } }`, stop: `m.t && s.tick - m.at > 34` },
 })

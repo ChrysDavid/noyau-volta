@@ -102,8 +102,9 @@ function onFrame(s: GameState) {
     const e = s.echo && s.echo.target === p && s.phase === 'playing' ? s.echo.remainingMs / s.echo.totalMs : 0
     set(d, '--e', e.toFixed(2), `e${p}`)
     set(d, '--g', e ? gap(s.echo!.remainingMs).toFixed(2) : '0', `g${p}`)
-    set(d, 'beat', e ? String(ps.phase === 'idle' ? beats(s.echo!.remainingMs) : Math.min(beats(s.echo!.remainingMs), 2)) : '', `b${p}`)
-    set(d, 'state', e > 0 ? 'threat' : ps.phase === 'parrying' ? 'on' : '', `t${p}`)
+    set(d, 'beat', e ? String(ps.phase === 'idle' || on ? beats(s.echo!.remainingMs) : Math.min(beats(s.echo!.remainingMs), 2)) : '', `b${p}`)
+    // Pendant une charge, la même commande pare si un écho arrive, sinon elle feinte
+    set(d, 'state', e > 0 ? 'threat' : ps.phase === 'parrying' ? 'on' : (on && !props.bare) || ps.phase === 'feinting' ? 'feint' : '', `t${p}`)
   }
 }
 
@@ -142,7 +143,7 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
       </button>
       <button ref="parry" class="act parry" :class="{ cue: cue === 'parry', rest: rest === 'parry' }" tabindex="-1" :aria-label="t.play.parry">
         <span class="ring" />
-        <Icon name="parry" /><span class="lab">{{ t.play.parry }}</span><span class="lab go" aria-hidden="true">{{ t.play.now }}</span><span class="dots" aria-hidden="true"><i /><i /><i /></span><kbd v-if="!touch">{{ keyName(game.settings.keys.parry[p]) }}</kbd>
+        <Icon name="parry" /><Icon class="alt" name="feint" /><span class="lab">{{ t.play.parry }}</span><span class="lab alt" aria-hidden="true">{{ t.play.fake }}</span><span class="lab go" aria-hidden="true">{{ t.play.now }}</span><span class="dots" aria-hidden="true"><i /><i /><i /></span><kbd v-if="!touch">{{ keyName(game.settings.keys.parry[p]) }}</kbd>
       </button>
     </div>
   </div>
@@ -225,7 +226,11 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
 .dots i { width: 0.6em; height: 0.6em; border: 2px solid currentColor; border-radius: 50%; }
 .parry[data-state='threat'] .dots { opacity: 1; height: 0.6em; }
 .parry[data-beat='1'] i:nth-child(1), .parry[data-beat='2'] i:nth-child(-n + 2), .parry[data-beat='3'] i { background: currentColor; }
-.lab.go { display: none; }
+.lab.go, .alt { display: none; }
+/* Pendant une charge sans écho en face : la même commande feinte */
+.parry[data-state='feint'] > * { display: none; }
+.parry[data-state='feint'] > .alt, .parry[data-state='feint'] > kbd { display: block; }
+.parry[data-state='feint'] { border-style: dashed; }
 /* PARE : le bouton se retourne, grossit et rayonne */
 .parry[data-beat='3'] { background: var(--core); color: var(--night); border-color: var(--night); transform: scale(1.14); box-shadow: 0 0 0 5px var(--core), 0 0 0 9px var(--night), 0 0 0 12px var(--core); }
 .parry[data-beat='3'] .ring { opacity: 0; }

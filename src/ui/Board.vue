@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 import type { ScoreEntry } from '@/contracts'
 import { extra } from '@/i18n/extra'
 import { useGame } from './context'
@@ -27,10 +27,27 @@ const lines = computed<Line[]>(() => {
 })
 const best = computed(() => Math.max(1, ...lines.value.map((l) => l.points)))
 const name = (e: ScoreEntry) => e.alias || t.value.anonymous
+
+// Un alias reste entier : s'il dépasse sa place, il rapetisse juste assez
+const list = ref<HTMLElement>()
+function fit() {
+  for (const el of list.value?.querySelectorAll<HTMLElement>('.name') ?? []) {
+    el.style.fontSize = ''
+    const k = el.clientWidth / el.scrollWidth
+    if (k < 1) el.style.fontSize = `${Math.max(1.1 * k - 0.01, 0.6).toFixed(3)}em`
+  }
+}
+onMounted(() => {
+  fit()
+  void document.fonts.ready.then(fit)
+  addEventListener('resize', fit)
+})
+onUpdated(fit)
+onBeforeUnmount(() => removeEventListener('resize', fit))
 </script>
 
 <template>
-  <ol class="board tnum">
+  <ol ref="list" class="board tnum">
     <li v-for="l in lines" :key="l.entry ? `${l.entry.at}:${l.rank}` : l.draft ? 'essai' : `libre${l.rank}`" :class="{ top: l.rank === 1 && l.points, mine: l.draft || (l.entry && l.entry.at === mine), draft: l.draft, free: !l.entry && !l.draft }"
       :style="{ '--w': l.points / best }" :aria-label="l.entry ? t.row(l.rank, name(l.entry), t.mode[l.entry.mode], l.points) : undefined">
       <b class="display">{{ l.rank }}</b>

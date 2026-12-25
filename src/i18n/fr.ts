@@ -50,9 +50,10 @@ export const fr = {
     seconds: 'secondes',
     rounds: (n: number) => (n > 1 ? `${n} manches gagnées` : `${n} manche gagnée`),
     feint: 'Feinte',
+    /** Sur le bouton, pendant une charge sans écho en face. */
+    fake: 'Feinter',
     parryWord: 'Parade',
     now: 'Pare !',
-    letGo: 'Lâche !',
     early: 'Trop tôt',
     late: 'Trop tard',
     hit: 'Écho encaissé',
@@ -88,6 +89,12 @@ export const fr = {
     restart: 'Recommencer le tutoriel',
     quit: 'Quitter le tutoriel',
   },
+  /** Rappel des deux usages du bouton Parer. `kept` : part de la charge gardée, en pour cent. */
+  memo: {
+    parry: 'quand l’anneau te touche, même en pleine charge.',
+    feint: (kept: number) => `avec Parer pendant une charge, sans écho en face. Tu gardes ${kept} % si tu recharges vite.`,
+    after: 'Parer pendant une charge fait une feinte. Si un écho arrive, elle pare.',
+  },
   pause: { title: 'Pause', resume: 'Reprendre', restart: 'Recommencer le match', settings: 'Réglages', quit: 'Quitter le match' },
   result: {
     win: 'Victoire',
@@ -104,8 +111,8 @@ export const fr = {
     line: { rounds: 'Manches gagnées', reversed: 'Échos renversés', time: 'Secondes gagnées', level: 'Difficulté' },
     tip: {
       aggressive: 'Il charge tôt et souvent. Laisse-le surcharger, ou pare son écho.',
-      defensive: 'Il attend ta parade. Feinte, puis pousse pendant sa récupération.',
-      'echo-master': 'Il arme un écho à chaque charge. Pare quand l’anneau touche le noyau.',
+      defensive: 'Il attend pour parer. Appuie sur Parer pendant ta charge : c’est une feinte. Puis recharge.',
+      'echo-master': 'Il arme un écho à chaque charge. Pare quand l’anneau te touche, même en pleine charge.',
     },
   },
   settings: {

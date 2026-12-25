@@ -517,6 +517,7 @@ onBeforeUnmount(() => {
 .stand .modes b { font-size: clamp(1.5em, 4vmin, 2.2em); line-height: 1.05; }
 .podium { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(62em, 92vw); }
 .podium :deep(li) { background: var(--night); }
+.podium :deep(small) { display: none; }
 /* Démonstration : la piste seule, une phrase, et l'invitation à jouer */
 .show { position: absolute; inset: calc(var(--top) + 2vmin) 0 calc(var(--bottom) + 3vmin); display: grid; align-content: space-between; justify-items: center; pointer-events: none; }
 .call { padding: 0.5em 1.3em 0.55em; background: var(--core); color: var(--night); border-radius: var(--hull); font-size: clamp(1.4em, 4.2vmin, 2.6em); animation: call 1.6s ease-in-out infinite; }
@@ -534,6 +535,14 @@ nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em; }
   .modes .road { flex-wrap: wrap; gap: 0.35em 1em; }
   .tag { margin-bottom: 8px; }
   .podium { grid-template-columns: minmax(0, 1fr); width: min(32em, 100%); margin-bottom: 8px; }
+}
+/* Téléphone couché : trois cartes étroites. Les points passent sous l'alias, qui garde toute la largeur */
+@media (max-height: 460px) and (min-width: 480px) {
+  .podium :deep(li) { grid-template-columns: 1.5em minmax(0, 1fr); gap: 0 0.6em; min-height: 3.1em; padding: 0.25em 0.7em 0.25em 0.4em; }
+  .podium :deep(b) { grid-row: 1 / 3; }
+  .podium :deep(.free .who) { grid-row: 1 / 3; }
+  .podium :deep(.pts) { grid-column: 2; font-size: 1.1em; }
+  .podium :deep(li:not(.free, .draft)::before) { inset: 0; }
 }
 @media (max-height: 460px) {
   .low { gap: 6px; padding-top: 46px; }

@@ -13,7 +13,7 @@ Unités et valeurs : `src/contracts/config.ts`. Joueur 0 à gauche, pousse vers 
 
 ## Parer / feinter
 - Parade : active 300 ms, puis récupération 500 ms. Elle n'agit que sur un écho qui se déclenche pendant la fenêtre et qui menace ce joueur ; elle ne bloque pas une poussée directe.
-- Pendant une charge : si un écho menace le joueur, la commande pare aussitôt. Sinon elle montre une feinte de 300 ms, sans protection ni poussée. Dans les deux cas la charge est annulée. La moitié du temps de charge est gardée si on recharge dans les 1200 ms qui suivent.
+- Pendant une charge : si un écho menace le joueur, la commande pare aussitôt. Sinon elle montre une feinte de 300 ms, sans protection ni poussée. Dans les deux cas la charge est annulée. 60 % du temps de charge est gardé si on recharge dans les 1200 ms qui suivent.
 - Rythme pour parer : trois temps, quand il reste 1000, 600 puis 200 ms à l'écho. Appuyer au troisième réussit.
 - Parade ratée : « trop tôt » si l'écho arrive encore, « trop tard » si elle commence dans les 600 ms après l'impact, sinon « aucun écho ».
 

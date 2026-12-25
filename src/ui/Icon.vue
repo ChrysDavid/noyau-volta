@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Pictogrammes dessinés pour le jeu : chacun montre le geste ou l'objet réel. */
-defineProps<{ name: 'charge' | 'parry' | 'echo' | 'pause' | 'close' | 'lock' | 'check' | 'rotate' | 'alert' | 'offline' | 'install' | 'share' | 'update' | 'trophy' }>()
+defineProps<{ name: 'charge' | 'parry' | 'feint' | 'echo' | 'pause' | 'close' | 'lock' | 'check' | 'rotate' | 'alert' | 'offline' | 'install' | 'share' | 'update' | 'trophy' }>()
 </script>
 
 <template>
@@ -9,6 +9,8 @@ defineProps<{ name: 'charge' | 'parry' | 'echo' | 'pause' | 'close' | 'lock' | '
     <g v-if="name === 'charge'"><ellipse cx="22" cy="16" rx="6.4" ry="5" /><path d="M22 10v12M12.5 9.5c2 4 2 9 0 13M7 6.5c3.200 6 3.200 13 0 19" /></g>
     <!-- Le bouclier courbe qui renvoie l'écho -->
     <g v-else-if="name === 'parry'"><path d="M10 5c7 6 7 16 0 22" stroke-width="4" /><path d="M28 11h-6.500a5 5 0 0 0 0 10H28M24.500 17.500 28 21l-3.500 3.500" /></g>
+    <!-- L'élan qui part, puis se dérobe -->
+    <g v-else-if="name === 'feint'"><path d="M4 16h12" stroke-width="4" stroke-dasharray="4.500 5.500" /><path d="M20 24 27 8M19 13.500 27 8l1.500 9.500" /></g>
     <!-- Le noyau et son fantôme qui revient -->
     <g v-else-if="name === 'echo'"><ellipse cx="16" cy="16" rx="5.4" ry="4.300" /><path d="M16 5.500A10.500 10.500 0 1 1 5.500 16" stroke-dasharray="5.500 4.200" /><path d="M2.500 19.500 5.500 16l3.700 2.800" /></g>
     <path v-else-if="name === 'pause'" d="M11 7v18M21 7v18" stroke-width="4.500" />

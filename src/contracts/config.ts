@@ -23,7 +23,7 @@ export const defaultConfig = {
     lightTravel: 0.04,
     fullTravel: 0.42,
     /** Forme de la montée entre lightMs et echoMs : 1 = droite, plus petit = les charges moyennes rapportent plus. */
-    curve: 0.65,
+    curve: 0.68,
     recoveryMs: 220,
     stunMs: 1000,
   },
@@ -36,8 +36,8 @@ export const defaultConfig = {
     lateMs: 600,
   },
   /** La charge annulée par une feinte ou une parade est rendue en partie (keepRatio) si on recharge avant keepMs. */
-  feint: { signalMs: 300, keepRatio: 0.5, keepMs: 1200 },
-  echo: { delayMs: 1500, reversedDelayMs: 900, ratio: 0.45, reversedRatio: 0.78 },
+  feint: { signalMs: 300, keepRatio: 0.6, keepMs: 1200 },
+  echo: { delayMs: 1500, reversedDelayMs: 900, ratio: 0.45, reversedRatio: 0.7 },
   /** Amortissement exponentiel (1/s) : déplacement total = vitesse / damping. */
   core: { damping: 3.2 },
   passivity: { afterMs: 3000, driftPerSec: 0.05 },

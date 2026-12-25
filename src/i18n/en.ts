@@ -51,9 +51,9 @@ export const en: Messages = {
     seconds: 'seconds',
     rounds: (n) => (n === 1 ? `${n} round won` : `${n} rounds won`),
     feint: 'Feint',
+    fake: 'Feint',
     parryWord: 'Parry',
     now: 'Parry!',
-    letGo: 'Let go!',
     early: 'Too early',
     late: 'Too late',
     hit: 'Echo landed',
@@ -87,6 +87,11 @@ export const en: Messages = {
     restart: 'Restart the tutorial',
     quit: 'Leave the tutorial',
   },
+  memo: {
+    parry: 'when the ring touches you, even mid-charge.',
+    feint: (kept: number) => `with Parry while you charge, when no echo is coming. You keep ${kept}% if you charge again quickly.`,
+    after: 'Parry while you charge makes a feint. If an echo is coming, it parries.',
+  },
   pause: { title: 'Paused', resume: 'Resume', restart: 'Restart the match', settings: 'Settings', quit: 'Leave the match' },
   result: {
     win: 'Victory',
@@ -103,8 +108,8 @@ export const en: Messages = {
     line: { rounds: 'Rounds won', reversed: 'Echoes reversed', time: 'Seconds saved', level: 'Difficulty' },
     tip: {
       aggressive: 'It charges early and often. Let it overload, or parry its echo.',
-      defensive: 'It waits to parry. Feint, then push while it recovers.',
-      'echo-master': 'It arms an echo on every charge. Parry when the ring touches the core.',
+      defensive: 'It waits to parry. Press Parry while you charge: that is a feint. Then charge again.',
+      'echo-master': 'It arms an echo on every charge. Parry when the ring touches you, even mid-charge.',
     },
   },
   settings: {

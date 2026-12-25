@@ -23,7 +23,7 @@ export const gap = (ms: number) => Math.max(0, ms - PRESS_MS) / (CUES[0]! - PRES
 /** Moins que ça ne se voit pas sur la jauge. */
 const WORTH_MS = 90
 
-/** Charge gardée par une feinte : on peut la reprendre pendant un court moment. */
+/** Charge gardée par une feinte ou une parade : on peut la reprendre pendant un court moment. */
 export class Kept {
   /** Durée de charge gardée ; 0 : rien à reprendre. */
   ms = 0
@@ -43,14 +43,14 @@ export class Kept {
     if (e.type === 'countdown' || e.type === 'round-start' || e.type === 'round-over') return this.clear()
     if (!('player' in e) || e.player !== this.id) return
     if (e.type === 'charge-start') this.clear()
-    if (e.type === 'feint') {
+    if (e.type === 'feint' || e.type === 'parry-start') {
       const ms = this.last * feint.keepRatio
       this.ms = ms > WORTH_MS ? ms : 0
-      this.left = feint.signalMs + feint.keepMs
+      this.left = (e.type === 'feint' ? feint.signalMs : parry.activeMs) + feint.keepMs
     }
   }
   update(p: PlayerState, dt: number) {
-    if (p.phase === 'charging') this.last = p.phaseMs
+    this.last = p.phase === 'charging' ? p.phaseMs : 0
     if (this.ms && (this.left -= dt * 1000) <= 0) this.ms = 0
   }
   clear() {

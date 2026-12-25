@@ -34,7 +34,6 @@ const crack = ref<SVGGElement>()
 const ring = ref<SVGGElement>()
 const mark = ref<SVGCircleElement>()
 const go = ref<HTMLElement>()
-const drop = ref<HTMLElement>()
 const plate = ref<HTMLElement>()
 const verdict = ref<{ kind: 'early' | 'late' | 'hit'; text: string; sub?: string } | null>(null)
 
@@ -129,7 +128,7 @@ function onFrame(s: GameState) {
 
   const me = s.players[props.p], echo = s.phase === 'playing' && s.echo?.target === props.p ? s.echo : null
   const ms = echo?.remainingMs ?? 0, n = echo ? beats(ms) : 0
-  const next = !echo ? '' : me.phase === 'parrying' && me.phaseDurationMs - me.phaseMs >= ms ? 'held' : n === LAST_BEAT && me.phase === 'idle' ? 'now' : n >= LAST_BEAT - 1 && me.phase === 'charging' ? 'drop' : 'near'
+  const next = !echo ? '' : me.phase === 'parrying' && me.phaseDurationMs - me.phaseMs >= ms ? 'held' : n === LAST_BEAT && (me.phase === 'idle' || me.phase === 'charging') ? 'now' : 'near'
   if (next !== state) {
     set('state', (state = next))
     if (next === 'now') verdict.value = null
@@ -149,7 +148,6 @@ function onFrame(s: GameState) {
   const place = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`
   if (place !== spot) el.style.transform = spot = place
   if (next === 'now') seat(go.value)
-  if (next === 'drop') seat(drop.value)
   if (echo) {
     const v = reach(ms).toFixed(3)
     if (v !== radius && ring.value) for (const c of ring.value.children) c.setAttribute('r', (radius = v))
@@ -177,7 +175,6 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
       <i class="lamp a" /><i class="lamp b" />
       <span class="top"><span class="cap"><Icon v-if="touch" name="parry" /><template v-else>{{ keyName(game.settings.keys.parry[p]) }}</template></span></span>
       <strong ref="go" class="plate go display">{{ t.play.now }}</strong>
-      <strong ref="drop" class="plate drop display">{{ t.play.letGo }}</strong>
       <strong v-if="verdict" ref="plate" :key="verdict.text" class="plate verdict display" :data-kind="verdict.kind">{{ verdict.text }}<small v-if="verdict.sub">{{ verdict.sub }}</small></strong>
     </template>
   </div>
@@ -228,15 +225,13 @@ g { transform-origin: 0 0; }
 .go { padding: 0.2em 0.42em 0.24em; font-size: max(0.56em, 25px); font-weight: 900; background: var(--core); color: var(--night); border: 0.09em solid var(--night); border-radius: 0.14em 0.5em 0.14em 0.5em; }
 .signal[data-state='now'] .go { visibility: visible; animation: slam 0.16s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes slam { from { transform: scale(0.55); } }
-/* Une charge tenue empêche de parer : la lâcher d'abord */
-.drop, .verdict { padding: 0.3em 0.55em 0.36em; font-size: max(0.36em, 18px); background: var(--night); color: var(--kaolin); border: 0.09em solid var(--kaolin); border-radius: 0.2em 0.7em 0.2em 0.7em; }
-.signal[data-state='drop'] .drop { visibility: visible; }
+.verdict { padding: 0.3em 0.55em 0.36em; font-size: max(0.36em, 18px); background: var(--night); color: var(--kaolin); border: 0.09em solid var(--kaolin); border-radius: 0.2em 0.7em 0.2em 0.7em; }
 
 /* Verdict : l'anneau figé montre où l'on a appuyé */
 .verdict { visibility: visible; animation: slam 0.18s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .verdict[data-kind='early'], .verdict[data-kind='late'] { border-style: dashed; }
 .verdict small { display: block; margin-top: 0.3em; font: 600 max(0.62em, 14px) / 1.15 'Atkinson Next', sans-serif; color: var(--mist); }
-.signal[data-state='now'] .verdict, .signal[data-state='drop'] .verdict { visibility: hidden; }
+.signal[data-state='now'] .verdict { visibility: hidden; }
 .mark { stroke: var(--kaolin); stroke-width: 0.07; stroke-dasharray: 1.6 1.4; filter: drop-shadow(0 0 0.03px var(--night)); }
 .signal[data-mark] .mark { opacity: 1; }
 

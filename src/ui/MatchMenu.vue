@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { PlayerId } from '@/contracts'
-import { challenges } from '@/contracts/config'
+import { challenges, defaultConfig } from '@/contracts/config'
 import { useI18n } from '@/i18n'
 import { extra } from '@/i18n/extra'
 import { useGame } from './context'
@@ -38,6 +38,7 @@ const game = useGame()
 const x = computed(() => extra[game.settings.lang])
 const nf = computed(() => new Intl.NumberFormat(game.settings.lang === 'fr' ? 'fr-FR' : 'en-GB'))
 const main = ref<HTMLButtonElement>()
+const keptPct = Math.round(defaultConfig.feint.keepRatio * 100)
 
 const o = computed(() => props.outcome)
 const won = computed(() => !!o.value?.solo && o.value.winner === 0)
@@ -111,18 +112,25 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
       </template>
       <template v-else-if="lesson === 'done'">
         <p class="note">{{ t.learn.goal }}</p>
+        <p class="note memo"><Icon name="feint" /><span>{{ t.memo.after }}</span></p>
         <div class="acts">
           <button ref="main" class="btn main" @click="emit('next')">{{ t.home.play }}</button>
           <button class="btn" @click="emit('replay')">{{ t.learn.again }}</button>
           <button class="btn" @click="emit('quit')">{{ t.result.menu }}</button>
         </div>
       </template>
-      <div v-else class="acts">
-        <button ref="main" class="btn main" @click="emit('resume')">{{ t.pause.resume }}</button>
-        <button class="btn" @click="emit('replay')">{{ lesson ? t.learn.restart : t.pause.restart }}</button>
-        <button class="btn" @click="emit('settings')">{{ t.pause.settings }}</button>
-        <button class="btn" @click="emit('quit')">{{ lesson ? t.learn.quit : t.pause.quit }}</button>
-      </div>
+      <template v-else>
+        <div class="acts">
+          <button ref="main" class="btn main" @click="emit('resume')">{{ t.pause.resume }}</button>
+          <button class="btn" @click="emit('replay')">{{ lesson ? t.learn.restart : t.pause.restart }}</button>
+          <button class="btn" @click="emit('settings')">{{ t.pause.settings }}</button>
+          <button class="btn" @click="emit('quit')">{{ lesson ? t.learn.quit : t.pause.quit }}</button>
+        </div>
+        <div v-if="!lesson" class="memos">
+          <p class="memo"><Icon name="parry" /><span><b>{{ t.play.parry }}</b> {{ t.memo.parry }}</span></p>
+          <p class="memo"><Icon name="feint" /><span><b>{{ t.play.fake }}</b> {{ t.memo.feint(keptPct) }}</span></p>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -151,6 +159,9 @@ dt, dd { color: var(--mist); }
 .road { display: flex; align-items: center; gap: 0.9em; margin-top: 0.9em; padding-top: 0.8em; border-top: 2px solid var(--line); }
 .back { margin-top: 0.9em; text-align: center; color: var(--mist); }
 .note { margin-top: 0.8em; }
+.memos { display: grid; gap: 0.5em; margin-top: 1.2em; padding-top: 0.9em; border-top: 2px solid var(--line); }
+.memo { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.7em; font-size: 0.94em; line-height: 1.3; }
+.memo svg { color: var(--core); }
 .acts { display: grid; gap: 0.75em; margin-top: 1.4em; padding: 0 9px; }
 .acts .main { min-height: clamp(56px, 7.6vmin, 76px); font: 800 1.35em / 1 'Anybody', sans-serif; }
 .end .acts, .learned .acts { grid-template-columns: 1fr 1fr; }
