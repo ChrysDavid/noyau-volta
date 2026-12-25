@@ -1,5 +1,5 @@
 import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial } from 'three'
-import type { Shared } from './shared'
+import { SEEN, type Shared } from './shared'
 
 /** Poussière, étincelle, éclat, goutte, pétale. */
 export type Kind = 'dust' | 'spark' | 'chip' | 'drop' | 'petal'
@@ -51,7 +51,7 @@ export class Particles {
     this.geo.instanceCount = MAX
     for (let i = 0; i < MAX; i++) this.a.setW(i, -99)
     const m = new ShaderMaterial({
-      uniforms: { uTime: shared.uTime, uSunCol: shared.uSunCol }, transparent: true, depthWrite: false, premultipliedAlpha: true,
+      uniforms: { uTime: shared.uTime, uDepth: shared.uDepth, uPx: shared.uPx }, transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true,
       vertexShader: /* glsl */ `attribute vec4 aPos, aVel, aCol; uniform float uTime; varying vec2 q; varying vec4 vC; varying float vK, vA, vS;
         void main() {
           float kind = floor(aCol.w * .1), size = fract(aCol.w * .1); float life = aVel.w, t = uTime - aPos.w;
@@ -69,7 +69,7 @@ export class Particles {
           c.xy += o; gl_Position = projectionMatrix * c;
           vA = kind < .5 ? smoothstep(0., .08, f) * pow(1. - f, 1.5) * .55 : 1. - smoothstep(.55, 1., f); vC = vec4(aCol.rgb, 1.);
         }`,
-      fragmentShader: /* glsl */ `varying vec2 q; varying vec4 vC; varying float vK, vA, vS;
+      fragmentShader: /* glsl */ `varying vec2 q; varying vec4 vC; varying float vK, vA, vS; ${SEEN}
         void main() {
           float r = length(q), a; vec3 c = vC.rgb; float add = 0.;
           if (vK < .5) { a = smoothstep(1., .1, r + .22 * sin(atan(q.y, q.x) * 3. + vS * 20.)); c *= .85 + .35 * q.y; }
@@ -77,7 +77,7 @@ export class Particles {
           else if (vK < 2.5) { vec2 h = abs(q); a = step(max(h.x, h.x * .5 + h.y * .866), .85); c *= .7 + .5 * step(0., q.x + q.y); }
           else if (vK < 3.5) { a = smoothstep(1., .75, r); c = mix(c, vec3(1.3), smoothstep(.45, .1, length(q - vec2(.2, .3)))) * 1.15; }
           else { a = smoothstep(.98, .88, length(q * vec2(1.5, 1.)) + .25 * q.y * q.y); c *= .75 + .4 * step(q.x, 0.); }
-          a *= vA; if (a < .004) discard;
+          a *= vA * seen(vK < .5 ? .45 : .06); if (a < .004) discard;
           gl_FragColor = vec4(c * a, a * (1. - add));
         }`,
     })

@@ -12,9 +12,15 @@ export const CORE_Y = 1.42
 export const CORE_SCALE = 1.0
 /** Surface de l'eau dans la piste. */
 export const LANE_WATER_Y = -0.05
+/** Plans de coupe de la caméra. */
+export const NEAR = 0.5
+export const FAR = 900
 /** Surface de l'eau autour de l'arène. */
 export const WATER_Y = -0.95
 
 /** Couleurs des camps et du noyau, partagées avec l'interface. */
 export const TEAM = ['#F0713A', '#22C3BC'] as const
 export const CORE_LIGHT = '#FFF1C9'
+
+/** Couches de rendu : monde, reflet dans l'eau, effets dessinés après le lissage. */
+export const LAYER = { world: 0, mirror: 1, effect: 2 } as const

@@ -6,19 +6,19 @@ import type { GameEvent, GameState } from '@/contracts'
 import coreUrl from '@/art/models/core.glb?url'
 import { loadModel } from './assets'
 import { CORE_LIGHT, CORE_SCALE, CORE_Y, LANE, TEAM } from './layout'
-import type { Shared } from './shared'
+import { SEEN, type Shared } from './shared'
 import { clamp, damp, patch, Spring } from './util'
 
 const GHOSTS = 6
 
 /** Fuseau du cœur lumineux : même profil que les pales, en retrait. */
-function spindle(a: number, b: number): BufferGeometry {
+function spindle(a: number, b: number, rows = 26, sides = 28): BufferGeometry {
   const pts: Vector2[] = []
-  for (let i = 0; i <= 26; i++) {
-    const x = -1 + (2 * i) / 26
+  for (let i = 0; i <= rows; i++) {
+    const x = -1 + (2 * i) / rows
     pts.push(new Vector2(Math.max(b * Math.pow(1 - x * x, 0.72), 0.0001), x * a))
   }
-  return new LatheGeometry(pts, 28).rotateZ(-Math.PI / 2)
+  return new LatheGeometry(pts, sides).rotateZ(-Math.PI / 2)
 }
 
 /** Le noyau : pales noires autour d'une lumière blanche. Rien d'autre à l'écran n'est blanc. */
@@ -51,6 +51,7 @@ export class Core {
 
   constructor(private shared: Shared) {
     const u = { ...this.u, uTime: shared.uTime }
+    const fx = { ...u, uDepth: shared.uDepth, uPx: shared.uPx }
     const hearts = new ShaderMaterial({
       uniforms: u,
       vertexShader: /* glsl */ `varying vec3 vP, vN, vV; void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -68,10 +69,10 @@ export class Core {
     this.root.add(this.heart)
 
     const halo = new ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      uniforms: fx, transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending,
       vertexShader: /* glsl */ `varying vec2 vQ; void main() { vQ = uv * 2. - 1.; vec4 c = modelViewMatrix * vec4(0., 0., 0., 1.); c.xy += position.xy * vec2(5.4, 4.4); c.z += .2; gl_Position = projectionMatrix * c; }`,
-      fragmentShader: /* glsl */ `varying vec2 vQ; uniform vec3 uHot, uTint; uniform float uFlash;
-        void main() { float r = length(vQ); float k = exp(-r * r * 9.) * .34 + exp(-r * r * 60.) * .5; k *= smoothstep(1., .6, r) * (1. + uFlash * 1.8); gl_FragColor = vec4(uHot * mix(vec3(1.), uTint, .5) * k, 1.); }`,
+      fragmentShader: /* glsl */ `varying vec2 vQ; uniform vec3 uHot, uTint; uniform float uFlash; ${SEEN}
+        void main() { float r = length(vQ); float k = exp(-r * r * 9.) * .34 + exp(-r * r * 60.) * .5; k *= smoothstep(1., .6, r) * (1. + uFlash * 1.8) * seen(.9); gl_FragColor = vec4(uHot * mix(vec3(1.), uTint, .5) * k, 1.); }`,
     })
     this.halo = new Mesh(new PlaneGeometry(1, 1), halo)
     this.halo.frustumCulled = false
@@ -80,12 +81,12 @@ export class Core {
 
     // Traînée : copies fantômes du cœur, de plus en plus pâles
     this.fade = new InstancedBufferAttribute(new Float32Array(GHOSTS), 1).setUsage(DynamicDrawUsage)
-    const gg = spindle(0.70, 0.40)
+    const gg = spindle(0.7, 0.4, 12, 14)
     gg.setAttribute('fade', this.fade)
     this.ghosts = new InstancedMesh(gg, new ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      uniforms: fx, transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending,
       vertexShader: /* glsl */ `attribute float fade; varying float vF; varying vec3 vN, vV; void main() { vF = fade; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vN = normalize(normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */ `varying float vF; varying vec3 vN, vV; uniform vec3 uHot, uTint; void main() { float nv = max(dot(normalize(vN), vV), 0.); gl_FragColor = vec4(uHot * mix(vec3(1.), uTint, .8) * vF * (.25 + .75 * pow(1. - nv, 1.6)), 1.); }`,
+      fragmentShader: /* glsl */ `varying float vF; varying vec3 vN, vV; uniform vec3 uHot, uTint; ${SEEN} void main() { float nv = max(dot(normalize(vN), vV), 0.); gl_FragColor = vec4(uHot * mix(vec3(1.), uTint, .8) * vF * (.25 + .75 * pow(1. - nv, 1.6)) * seen(.1), 1.); }`,
     }), GHOSTS)
     this.ghosts.instanceMatrix.setUsage(DynamicDrawUsage)
     this.ghosts.frustumCulled = false
@@ -95,6 +96,10 @@ export class Core {
     this.root.scale.setScalar(CORE_SCALE)
   }
 
+  /** Halo additif : dessiné avec les effets. */
+  get effects() {
+    return [this.halo]
+  }
   /** Objets posés dans la scène, hors du groupe mobile. */
   get loose() {
     return this.ghosts

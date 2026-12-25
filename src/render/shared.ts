@@ -1,4 +1,5 @@
-import { Color, Vector3, Vector4, type Texture } from 'three'
+import { Color, Vector2, Vector3, Vector4, type Texture } from 'three'
+import { FAR, NEAR } from './layout'
 
 /** Uniformes communs à toute la scène : une seule mise à jour par image. */
 export function createShared() {
@@ -19,9 +20,18 @@ export function createShared() {
     uWind: { value: 1 },
     /** Intensité des lampes du décor. */
     uLamp: { value: 1 },
+    /** Profondeur de la scène et taille d'un pixel de sortie, pour les effets dessinés après le lissage. */
+    uDepth: { value: null as Texture | null },
+    uPx: { value: new Vector2(1, 1) },
   }
 }
 export type Shared = ReturnType<typeof createShared>
+
+/** Part visible d'un effet devant la scène, avec un fondu de `soft` mètres au contact. */
+export const SEEN = /* glsl */ `
+uniform sampler2D uDepth; uniform vec2 uPx;
+float metres(float z) { return ${(NEAR * FAR).toFixed(1)} / (${FAR.toFixed(1)} - z * ${(FAR - NEAR).toFixed(1)}); }
+float seen(float soft) { return smoothstep(0., soft, metres(texture2D(uDepth, gl_FragCoord.xy * uPx).r) - metres(gl_FragCoord.z)); }`
 
 export const ATMOS = /* glsl */ `
 uniform vec3 uSunDir, uFogCol, uFogSun; uniform vec4 uFogK;

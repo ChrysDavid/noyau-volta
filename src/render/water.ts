@@ -1,5 +1,5 @@
 import { Color, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Plane, ShaderMaterial, Vector3, Vector4, WebGLRenderTarget, LinearFilter, type Scene, type Texture, type WebGLRenderer } from 'three'
-import { WATER_Y } from './layout'
+import { LAYER, WATER_Y } from './layout'
 import { ATMOS, SKY, type Shared } from './shared'
 
 export interface WaterLook {
@@ -32,6 +32,7 @@ export class Water {
       uNormal: { value: normal }, uMirror: { value: null as Texture | null }, uMirrorOn: { value: 0 }, uMat: { value: new Matrix4() },
       uShore: { value: null as Texture | null }, uDeep: { value: new Color() }, uShallow: { value: new Color() }, uFoam: { value: new Color() }, uChop: { value: new Vector3(1, 1, 1) },
     }
+    this.cam.layers.set(LAYER.mirror)
     const g = new PlaneGeometry(900, 460, 1, 1).rotateX(-Math.PI / 2)
     g.translate(0, 0, -190)
     this.mesh = new Mesh(g, new ShaderMaterial({
@@ -95,8 +96,8 @@ export class Water {
     this.u.uMirrorOn.value = on ? 1 : 0
   }
 
-  /** Rend la scène vue de dessous. `hide`/`show` retirent ce qui ne doit pas se refléter. */
-  reflect(gl: WebGLRenderer, scene: Scene, cam: PerspectiveCamera, before: () => void, after: () => void) {
+  /** Rend vu de dessous ce qui appartient à la couche du reflet : décor haut et coque. */
+  reflect(gl: WebGLRenderer, scene: Scene, cam: PerspectiveCamera) {
     if (!this.target) return
     const c = this.cam
     // Caméra miroir par rapport au plan d'eau
@@ -124,14 +125,13 @@ export class Water {
     P[10] = this.clip.z + 1
     P[14] = this.clip.w
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
-    before()
-    this.mesh.visible = false
     gl.setRenderTarget(this.target)
     gl.setClearColor(0, 0)
     gl.clear()
+    // Les ombres se calculent au passage principal, qui voit aussi les champions
+    gl.shadowMap.autoUpdate = false
     gl.render(scene, c)
-    this.mesh.visible = true
-    after()
+    gl.shadowMap.autoUpdate = true
   }
 
   dispose() {

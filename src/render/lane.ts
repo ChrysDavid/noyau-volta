@@ -237,14 +237,17 @@ export class Lane {
     } else if (e.type === 'countdown' || e.type === 'round-start') this.party = 0
   }
 
+  private wave(w: Vector4, coreX: number, dt: number) {
+    if (w.y < 0.002) return
+    w.x += w.z * 21 * dt
+    w.y = damp(w.y, 0, (w.z > 0 ? w.x > coreX : w.x < coreX) ? 11 : 1.6, dt)
+  }
+
   update(s: GameState, coreX: number, dt: number) {
     const u = this.u
     u.uX.value = coreX
-    for (const w of [u.uWaveA.value, u.uWaveB.value]) {
-      if (w.y < 0.002) continue
-      w.x += w.z * 21 * dt
-      w.y = damp(w.y, 0, (w.z > 0 ? w.x > coreX : w.x < coreX) ? 11 : 1.6, dt)
-    }
+    this.wave(u.uWaveA.value, coreX, dt)
+    this.wave(u.uWaveB.value, coreX, dt)
     u.uParty.value.x = damp(u.uParty.value.x, s.phase === 'round-over' || s.phase === 'match-over' ? this.party : 0, 5, dt)
     u.uParty.value.y = this.partySide
   }

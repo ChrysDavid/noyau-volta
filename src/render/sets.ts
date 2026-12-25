@@ -7,6 +7,7 @@ import bassamShore from '@/art/models/shore_bassam.webp'
 import ebrieShore from '@/art/models/shore_ebrie.webp'
 import vonkoroShore from '@/art/models/shore_vonkoro.webp'
 import { loadModel, loadTexture } from './assets'
+import { LAYER } from './layout'
 import { ATMOS, type Shared } from './shared'
 
 const FILES: Record<ArenaId, [string, string]> = {
@@ -144,6 +145,7 @@ export async function buildSet(id: ArenaId, shared: Shared, detail: Texture): Pr
       root.add(f)
     } else {
       o.material = mats[o.name === 'ground' ? 'ground' : o.name === 'leaf' ? 'leaf' : 'solid']
+      if (o.name !== 'ground') o.layers.enable(LAYER.mirror)
       const at = o.userData.at as [number, number, number] | undefined
       if (at) {
         o.position.x += at[0]; o.position.y += at[1]; o.position.z += at[2]

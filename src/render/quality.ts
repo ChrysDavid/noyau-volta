@@ -6,7 +6,10 @@ export interface Preset {
   dpr: number
   /** Hauteur de rendu maximale, en pixels réels. */
   maxH: number
-  samples: number
+  /** Résolution de rendu de la scène, en fraction de la sortie ; le lissage temporel reconstruit le reste. */
+  part: number
+  /** Netteté rendue après le lissage temporel. */
+  sharp: number
   bloom: boolean
   shadow: number
   particles: number
@@ -16,9 +19,9 @@ export interface Preset {
   foliage: number
 }
 export const PRESETS: Record<Tier, Preset> = {
-  low: { dpr: 1, maxH: 720, samples: 0, bloom: false, shadow: 0, particles: 0.35, mirror: 0, foliage: 0.4 },
-  medium: { dpr: 1.5, maxH: 1080, samples: 4, bloom: true, shadow: 1024, particles: 0.7, mirror: 0.33, foliage: 0.75 },
-  high: { dpr: 2, maxH: 1600, samples: 4, bloom: true, shadow: 2048, particles: 1, mirror: 0.5, foliage: 1 },
+  low: { dpr: 1, maxH: 720, part: 1, sharp: 0.6, bloom: false, shadow: 0, particles: 0.35, mirror: 0, foliage: 0.4 },
+  medium: { dpr: 1.5, maxH: 1080, part: 1, sharp: 0.45, bloom: true, shadow: 1024, particles: 0.7, mirror: 0.33, foliage: 0.7 },
+  high: { dpr: 2, maxH: 1600, part: 1.25, sharp: 0.35, bloom: true, shadow: 2048, particles: 1, mirror: 0.5, foliage: 1 },
 }
 const ORDER: Tier[] = ['low', 'medium', 'high']
 

@@ -74,10 +74,12 @@ export class EchoRing {
             vec2 d = (q - vec2(0., ${(LAND + 0.44).toFixed(2)})) / vec2(.27, .36);
             float v = max(uRem, 0.) + .0499, i0 = floor(v), d1 = floor(fract(v) * 10.);
             float num = max(max(glyph(d + vec2(.80, 0.), i0), glyph(d + vec2(.12, 0.), 10.)), glyph(d - vec2(.62, 0.), d1));
-            float line = max(max(max(ring, twin), max(land * .7, arc)), max(chev, ghost * .85));
+            // L'anneau s'efface derriere les chiffres quand il les croise
+            float box = 1. - smoothstep(.0, .22, max(abs(d.x) * .52 - .50, abs(d.y) - .52));
+            float line = max(max(max(ring, twin) * (1. - box), max(land * .7, arc)), max(chev, ghost * .85));
             line = max(line, num);
             // Lisere sombre : lisible aussi sur un ciel clair
-            float soft = max(max(1. - smoothstep(0., .10, abs(r - R) - w), (1. - smoothstep(0., .09, abs(r - ${LAND.toFixed(2)}) - .04))) * .55, 0.);
+            float soft = max(max((1. - smoothstep(0., .10, abs(r - R) - w)) * (1. - box), (1. - smoothstep(0., .09, abs(r - ${LAND.toFixed(2)}) - .04))) * .55, 0.);
             soft = max(soft, (1. - smoothstep(.0, .55, max(abs(d.x) * .52 - .52, abs(d.y) - .50))) * .62);
             soft = max(soft, (1. - smoothstep(.0, .14, max(abs(q.y) - .24, abs(x - 1.55) - .42))) * .42);
             vec3 col = mix(uCol * 1.25, vec3(1.7, 1.62, 1.4), max(uParry * ring, num) * .85 + arc * .4);
@@ -108,7 +110,8 @@ export class EchoRing {
     this.mesh.position.set(x, y, 0)
     const u = this.u
     if (e) {
-      u.uCol.value.set(TEAM[e.owner])
+      // Couleur du camp servi par la répétition : un écho renversé change de camp
+      u.uCol.value.set(TEAM[e.dir > 0 ? 0 : 1])
       u.uDir.value = e.dir
       u.uRem.value = e.remainingMs / 1000
       u.uTotal.value = e.totalMs / 1000

@@ -1,5 +1,5 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { VIEW_HALF } from './layout'
+import { FAR, NEAR, VIEW_HALF } from './layout'
 import { damp, lerp, Spring } from './util'
 
 export interface Insets {
@@ -23,7 +23,7 @@ const FOV = 37
 
 /** Caméra : cadrage stable qui garde toujours les deux champions, le noyau et les deux bords. */
 export class Director {
-  readonly camera = new PerspectiveCamera(FOV, 16 / 9, 0.5, 900)
+  readonly camera = new PerspectiveCamera(FOV, 16 / 9, NEAR, FAR)
   shake = 1
   calm = false
   private w = 16

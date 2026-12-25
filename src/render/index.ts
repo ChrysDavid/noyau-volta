@@ -12,7 +12,7 @@ import { Gates } from './gates'
 import { Gauge } from './gauge'
 import { Hull } from './hull'
 import { Lane } from './lane'
-import { LANE } from './layout'
+import { LANE, LAYER } from './layout'
 import { Particles } from './particles'
 import { Post } from './post'
 import { AutoQuality, guessTier, PRESETS } from './quality'
@@ -64,7 +64,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
 
   const shared = createShared()
   const scene = new Scene()
-  const post = new Post(gl)
+  const post = new Post(gl, shared)
   const director = new Director()
   const quality = new AutoQuality(guessTier(gl.getContext() as WebGL2RenderingContext))
   const sky = new Sky(shared)
@@ -92,6 +92,10 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   for (const x of [...champions]) scene.add(x.root)
   for (const x of gauges) scene.add(x.mesh)
   for (const x of shields) scene.add(x.root)
+  // Chaque couche a son passage ; les lumières comptent dans tous, sinon three recompile les matières
+  for (const x of [echo.mesh, particles.mesh, core.loose, ...core.effects, ...gauges.map((g) => g.mesh)]) x.layers.set(LAYER.effect)
+  for (const x of shields) x.root.traverse((o) => o.layers.set(LAYER.effect))
+  for (const x of [sun, hemi, core.light]) x.layers.enableAll()
 
   let water: Water | null = null
   let stage: Stage | null = null
@@ -115,17 +119,18 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
     if (disposed) return
     detail = n
     water = new Water(shared, n)
+    hull.mesh.layers.enable(LAYER.mirror)
     scene.add(water.mesh, hull.mesh)
     configure()
   })()
 
   function configure() {
     const p = PRESETS[quality.tier]
-    const ratio = Math.min(size.dpr, p.dpr, p.maxH / size.h) * quality.scale
+    const ratio = Math.min(Math.min(size.dpr, p.dpr), p.maxH / size.h)
     const w = Math.max(Math.round(size.w * ratio), 2), h = Math.max(Math.round(size.h * ratio), 2)
     gl.setPixelRatio(1)
     gl.setSize(w, h, false)
-    post.configure(w, h, p.samples, p.bloom)
+    post.configure(w, h, p.part * quality.scale, p.bloom, p.sharp)
     water?.configure(w, h, p.mirror)
     const s = p.shadow > 0
     if (sun.castShadow !== s || sun.shadow.mapSize.x !== p.shadow) {
@@ -198,16 +203,12 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       stage = null
       void api.setArena(id)
     }
+    post.reset(true)
     configure()
     lostCbs.forEach((cb) => cb(false))
   }
   canvas.addEventListener('webglcontextlost', cbLost)
   canvas.addEventListener('webglcontextrestored', cbBack)
-
-  const noMirror = [gauges[0].mesh, gauges[1].mesh, echo.mesh, sky.mesh]
-  const hidden: boolean[] = []
-  const before = () => noMirror.forEach((m, i) => { hidden[i] = m.visible; m.visible = false })
-  const after = () => noMirror.forEach((m, i) => { m.visible = hidden[i]! })
 
   const api: ArenaRenderer = {
     ready: load,
@@ -242,6 +243,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       if (old) disposeStage(old)
       await gl.compileAsync(scene, director.camera).catch(() => undefined)
       quality.restart()
+      post.reset()
       wantCurtain = 0
     },
     setView(v) {
@@ -324,13 +326,9 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       sky.update(cam)
       gl.info.reset()
       gl.setClearColor(0, 1)
-      if (PRESETS[quality.tier].mirror > 0) {
-        water.reflect(gl, scene, cam, before, after)
-        gl.shadowMap.autoUpdate = false
-      }
+      if (PRESETS[quality.tier].mirror > 0) water.reflect(gl, scene, cam)
       gl.setClearColor(0, 1)
-      post.render(scene, cam)
-      gl.shadowMap.autoUpdate = true
+      post.render(scene, cam, core.root.position)
       particles.flushed()
     },
     stats: () => ({ drawCalls: gl.info.render.calls, triangles: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures, quality: shownQuality }),
