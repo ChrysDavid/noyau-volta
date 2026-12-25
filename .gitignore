@@ -11,3 +11,4 @@ graphify-out
 .idea/workspace.xml
 src/art/blender/_raw
 __pycache__
+docs/reports/qa-captures

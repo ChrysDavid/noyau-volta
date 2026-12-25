@@ -8,7 +8,8 @@ import Icon from './Icon.vue'
 import { keyName } from './keys'
 
 /** Tableau de marque et commandes. Tout ce qui change à chaque image passe par le DOM direct. */
-const props = defineProps<{ solo: boolean; touch: boolean; roles: [string, string] }>()
+/** `bare` : sans marque ni mots, pour le tutoriel. `cue` fait battre une commande, `rest` éteint l'autre. */
+const props = defineProps<{ solo: boolean; touch: boolean; roles: [string, string]; bare?: boolean; cue?: string; rest?: string }>()
 const emit = defineEmits<{ pause: [] }>()
 const game = useGame()
 const t = useI18n()
@@ -98,7 +99,8 @@ function onFrame(s: GameState) {
 let offs: (() => void)[] = []
 onMounted(() => {
   const { session } = game
-  offs = [session.onEvent(onEvent), session.onFrame(onFrame)]
+  offs = [session.onFrame(onFrame)]
+  if (!props.bare) offs.push(session.onEvent(onEvent))
   for (const p of humans.value) offs.push(session.input.bindButton(charge.value[p]!, p, 'charge'), session.input.bindButton(parry.value[p]!, p, 'parry'))
 })
 onBeforeUnmount(() => offs.forEach((f) => f()))
@@ -106,7 +108,7 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
 
 <template>
   <div class="hud" :class="{ touch, split }">
-    <div class="board">
+    <div v-if="!bare" class="board">
       <div class="side earth">
         <span class="who"><strong class="display">{{ t.team[0] }}</strong><small>{{ roles[0] }}</small></span>
         <span class="pips"><i v-for="n in 2" :key="n" :class="{ won: rounds[0] >= n }" /><span class="sr">{{ t.play.rounds(rounds[0]) }}</span></span>
@@ -117,17 +119,17 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
         <span class="who"><strong class="display">{{ t.team[1] }}</strong><small>{{ roles[1] }}</small></span>
       </div>
     </div>
-    <button class="btn square pause" :aria-label="t.play.pause" @click="emit('pause')"><Icon name="pause" /></button>
+    <button v-if="!bare" class="btn square pause" :aria-label="t.play.pause" @click="emit('pause')"><Icon name="pause" /></button>
 
     <p ref="centre" class="centre display" role="status" />
     <p v-for="p in 2" :key="p" ref="words" class="word display" :class="p === 1 ? 'l' : 'r'" />
 
     <div v-for="p in humans" :key="p" class="pad" :class="p ? 'r' : 'l'" @contextmenu.prevent>
-      <button ref="charge" class="act charge" tabindex="-1" :aria-label="t.play.charge">
+      <button ref="charge" class="act charge" :class="{ cue: cue === 'charge', rest: rest === 'charge' }" tabindex="-1" :aria-label="t.play.charge">
         <span class="fill" /><span class="mark" :style="{ '--m': echoMs / overloadMs }" />
         <Icon name="charge" /><span class="lab">{{ t.play.charge }}</span><kbd v-if="!touch">{{ keyName(game.settings.keys.charge[p]) }}</kbd>
       </button>
-      <button ref="parry" class="act parry" tabindex="-1" :aria-label="t.play.parry">
+      <button ref="parry" class="act parry" :class="{ cue: cue === 'parry', rest: rest === 'parry' }" tabindex="-1" :aria-label="t.play.parry">
         <span class="ring" />
         <Icon name="parry" /><span class="lab">{{ t.play.parry }}</span><kbd v-if="!touch">{{ keyName(game.settings.keys.parry[p]) }}</kbd>
       </button>
@@ -205,6 +207,13 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
 .ring { position: absolute; inset: calc(-5px - var(--e, 0) * 17px); border: 4px solid var(--core); border-radius: calc(12px + var(--e, 0) * 16px) calc(32px + var(--e, 0) * 16px); opacity: 0; }
 .parry[data-state='threat'] .ring { opacity: 1; }
 .parry[data-state='threat'] { border-color: var(--core); }
+
+/* Tutoriel : la commande attendue bat, l'autre s'éteint */
+.act { transition: opacity 0.2s; }
+.act.rest { opacity: 0.38; }
+.act.cue { border-color: var(--core); }
+.act.cue::after { content: ''; position: absolute; inset: -9px; border: 3px solid var(--core); border-radius: 17px 37px 17px 37px; animation: call 1.05s ease-out infinite; pointer-events: none; }
+@keyframes call { from { transform: scale(0.96); opacity: 1; } to { transform: scale(1.34); opacity: 0; } }
 
 /* Solo au doigt : charge à gauche, parade à droite */
 .split .pad.l { left: var(--left); right: var(--right); justify-content: space-between; }

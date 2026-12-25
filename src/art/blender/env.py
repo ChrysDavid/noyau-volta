@@ -431,7 +431,7 @@ def direction(az, el):
     return np.array((np.sin(a) * np.cos(e), np.sin(e), -np.cos(a) * np.cos(e)), F)
 
 
-def solve(geos, sky, sun_dir, sun_col, rays=36, lamps=(), soft=2.5, bounce=2, reach=70.0, water=(0.05, 0.09, 0.09), extra=()):
+def solve(geos, sky, sun_dir, sun_col, rays=36, lamps=(), soft=2.5, bounce=2, reach=70.0, water=(0.05, 0.09, 0.09), extra=(), fill=None):
     """Calcule la lumiere recue par chaque sommet. Renvoie une liste de dictionnaires, un par Geo."""
     parts = [corners(g) for g in geos]
     # Obstacles : tout le decor, plus des volumes invisibles (plateforme)
@@ -481,6 +481,9 @@ def solve(geos, sky, sun_dir, sun_col, rays=36, lamps=(), soft=2.5, bounce=2, re
     L = sky(D)
     L = np.where(down[..., None], np.asarray(water, F) + L * 0.25, L)
     amb = (L * miss[..., None]).sum(1) / rays
+    if fill is not None:
+        # Appoint doux venu du cote camera : garde lisibles les faces a contre-jour
+        amb = amb + np.asarray(fill[1], F) / np.pi * ((np.where(T, np.abs(N @ fill[0]), np.maximum(N @ fill[0], 0)) * 0.85 + 0.15) * miss.mean(1))[:, None]
     # Soleil : quelques rayons pour adoucir le bord des ombres
     sd = np.asarray(sun_dir, F)
     ns = 6

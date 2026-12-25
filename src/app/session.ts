@@ -1,6 +1,7 @@
 import type { AudioEngine, Bot, GameEngine, GameEvent, GameRenderer, GameState, InputAdapter, PlayerAction, BotOptions } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
 import type { GameSession, MatchSetup } from '@/contracts/session'
+import type { TutorialEngine } from '@/contracts/tutorial'
 
 /** Au-delà, on abandonne le retard plutôt que de rattraper d'un bond. */
 const MAX_FRAME_MS = 100
@@ -10,12 +11,15 @@ export interface SessionDeps {
   input: InputAdapter
   audio: AudioEngine
   createBot(o: BotOptions): Bot
+  createTutorial(): TutorialEngine
 }
 
-export function createSession({ engine, input, audio, createBot }: SessionDeps): GameSession {
+export function createSession({ engine: match, input, audio, createBot, createTutorial }: SessionDeps): GameSession {
   const { tickMs } = defaultConfig
   const eventCbs = new Set<(e: GameEvent, s: GameState) => void>()
   const frameCbs = new Set<(s: GameState) => void>()
+  let engine = match
+  let tutorial: TutorialEngine | null = null
   let renderer: GameRenderer | null = null
   let bot: Bot | null = null
   let botSetup: MatchSetup['bot']
@@ -57,6 +61,17 @@ export function createSession({ engine, input, audio, createBot }: SessionDeps):
   }
   let raf = requestAnimationFrame(frame)
 
+  /** Charge l'arène ; faux si une autre demande est arrivée entre-temps. */
+  const enter = async (arena: MatchSetup['arena']) => {
+    const mine = ++request
+    active = false
+    await renderer?.setArena(arena)
+    if (mine !== request) return false
+    audio.setArena(arena)
+    renderer?.setView('match')
+    return true
+  }
+
   const begin = () => {
     input.reset()
     // Nouvelle graine à chaque match : une revanche ne rejoue pas le même bot.
@@ -95,15 +110,22 @@ export function createSession({ engine, input, audio, createBot }: SessionDeps):
     attachRenderer(r) {
       renderer = r
     },
+    get tutorial() {
+      return tutorial
+    },
     async startMatch(setup: MatchSetup) {
-      const mine = ++request
-      active = false
-      await renderer?.setArena(setup.arena)
-      if (mine !== request) return
-      audio.setArena(setup.arena)
-      renderer?.setView('match')
+      if (!(await enter(setup.arena))) return
+      engine = match
+      tutorial = null
       input.setHumans(setup.bot ? [0] : [0, 1])
       botSetup = setup.bot
+      begin()
+    },
+    async startTutorial(arena) {
+      if (!(await enter(arena))) return
+      engine = tutorial = createTutorial()
+      botSetup = undefined
+      input.setHumans([0])
       begin()
     },
     rematch: begin,
@@ -117,6 +139,8 @@ export function createSession({ engine, input, audio, createBot }: SessionDeps):
     stop() {
       request++
       active = false
+      engine = match
+      tutorial = null
       input.reset()
       input.setEnabled(false)
       renderer?.setView('menu')

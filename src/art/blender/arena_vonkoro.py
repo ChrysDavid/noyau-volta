@@ -153,7 +153,7 @@ def build():
     r = np.random.default_rng(11)
     xs = axis(-150, 150, 0.55, 6.0, -15, 12)
     zs = axis(-170, 9, 0.55, 5.0, -24, 7)
-    ground = terrain(height, ground_color, xs, zs, hole=lambda x, z: (np.abs(x) < 7.2) & (np.abs(z) < 1.7))
+    ground = terrain(height, ground_color, xs, zs, hole=lambda x, z: (np.abs(x) < 6.6) & (np.abs(z) < 0.9))
     H = lambda x, z: float(height(np.array([x], F), np.array([z], F))[0])
     st, lf = [], []
     # Termitieres

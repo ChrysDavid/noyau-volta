@@ -1,3 +1,4 @@
+import { createTutorial } from '@/game/tutorial'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GameEvent, GameRenderer, PlayerAction } from '@/contracts'
 import { defaultConfig, type GameConfig } from '@/contracts/config'
@@ -138,6 +139,7 @@ describe("REVIEW-001, session", () => {
       engine: createEngine(),
       input,
       audio,
+      createTutorial,
       createBot: () => ({ decide: () => [], reset() {} }),
     })
     session.attachRenderer(renderer)

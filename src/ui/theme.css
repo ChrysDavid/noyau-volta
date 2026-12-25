@@ -38,19 +38,39 @@ html, body, #app { margin: 0; height: 100%; background: var(--night); overscroll
 }
 .btn .two { display: grid; line-height: 1.2; }
 .btn small { font-size: 0.86em; font-weight: 450; color: var(--mist); }
-.btn:hover:not(:disabled) { background: var(--night-2); border-color: var(--kaolin); }
+@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--night-2); border-color: var(--kaolin); } }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { cursor: not-allowed; color: var(--mist); border-style: dashed; background: var(--night); }
 /* Action principale : lumière du noyau et contour en écho */
 .btn.main { border-color: var(--core); background: var(--core); color: var(--night); }
 .btn.main small { color: #2f4a45; }
-.btn.main:hover { background: #fff3cf; border-color: #fff3cf; }
+@media (hover: hover) { .btn.main:hover:not(:disabled) { background: #fff3cf; border-color: #fff3cf; } }
 .btn.main::after { content: ''; position: absolute; inset: -9px; border: 2px solid var(--core); border-radius: 11px 27px 11px 27px; opacity: 0.55; pointer-events: none; transition: inset 0.32s 0.09s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.32s 0.09s; }
-.btn.main:hover::after { inset: -14px; opacity: 0.95; }
+@media (hover: hover) { .btn.main:hover::after { inset: -14px; opacity: 0.95; } }
 .btn.main:active::after { inset: -3px; }
 .btn.quiet { min-height: 48px; border-color: transparent; background: transparent; padding-inline: 0.85em; }
-.btn.quiet:hover { background: var(--night-2); }
 .btn.square { padding: 0; width: 56px; }
+
+/* Une phrase courte et le signe de la commande : tutoriel et démonstration */
+.say { display: flex; align-items: center; justify-content: center; gap: 0.5em; padding: 0 3vw; font-size: clamp(1.8em, 7.4vmin, 4.9em); }
+.say.long { font-size: clamp(1.6em, 6.2vmin, 4.1em); }
+.say .words { -webkit-text-stroke: 0.17em var(--night); paint-order: stroke fill; animation: word 0.22s ease-out; }
+@keyframes word { from { transform: translateY(0.25em); opacity: 0; } }
+
+/* Le signe : la vraie touche, ou la vraie commande au doigt */
+.say .sign { position: relative; flex: none; display: grid; }
+.say .cap { display: grid; place-items: center; min-width: 1.35em; height: 1.35em; padding: 0 0.28em; background: var(--kaolin); color: var(--night); border-radius: 0.16em 0.42em 0.16em 0.42em; border: 0.06em solid var(--night); box-shadow: 0 0.14em 0 #a59b86, 0 0.14em 0 0.06em var(--night); font-family: 'Atkinson Next', sans-serif; font-weight: 800; font-size: 0.86em; line-height: 1; }
+.say .cap svg { width: 0.95em; height: 0.95em; }
+.say .sign[data-move='down'] .cap { animation: press 1.05s ease-in-out infinite; }
+.say .sign[data-move='held'] .cap { transform: translateY(0.12em); box-shadow: 0 0.02em 0 #a59b86, 0 0.02em 0 0.06em var(--night); background: var(--core); }
+.say .sign[data-move='up'] .cap { animation: pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) infinite alternate; background: var(--core); }
+.say .sign[data-move='tap'] .cap { background: var(--core); animation: press 0.28s ease-in-out infinite; }
+.say .sign[data-move='ok'] .cap { background: var(--core); }
+@keyframes press { 0%, 100% { transform: none; box-shadow: 0 0.14em 0 #a59b86, 0 0.14em 0 0.06em var(--night); } 45%, 60% { transform: translateY(0.12em); box-shadow: 0 0.02em 0 #a59b86, 0 0.02em 0 0.06em var(--night); } }
+@keyframes pop { to { transform: translateY(-0.16em); } }
+/* L'écho adverse : l'anneau se referme sur la commande, on pare quand il la touche */
+.say .ring { position: absolute; inset: calc(-0.05em - var(--e, 0) * 0.95em); border: 0.075em solid var(--core); border-radius: calc(0.2em + var(--e, 0) * 0.8em) calc(0.45em + var(--e, 0) * 0.8em); outline: 0.05em solid var(--night); opacity: 0; }
+.say .sign[data-threat] .ring { opacity: 1; }
 
 .nv :focus-visible { outline: 3px solid var(--kaolin); outline-offset: 3px; box-shadow: 0 0 0 3px var(--night); }
 .nv .btn.main:focus-visible { outline-offset: 5px; }

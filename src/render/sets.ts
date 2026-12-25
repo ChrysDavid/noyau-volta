@@ -7,6 +7,7 @@ import bassamShore from '@/art/models/shore_bassam.webp'
 import ebrieShore from '@/art/models/shore_ebrie.webp'
 import vonkoroShore from '@/art/models/shore_vonkoro.webp'
 import { loadModel, loadTexture } from './assets'
+import { buildBirds } from './birds'
 import { LAYER } from './layout'
 import { ATMOS, type Shared } from './shared'
 
@@ -135,7 +136,7 @@ export async function buildSet(id: ArenaId, shared: Shared, detail: Texture): Pr
   const root = new Group()
   const mats = { ground: material(shared, 'ground', detail), solid: material(shared, 'solid', null), leaf: material(shared, 'leaf', null) }
   const fields: Mesh[] = []
-  const movers: { o: Object3D; y: number; seed: number; kind: string; x: number; z: number }[] = []
+  const movers: { o: Object3D; y: number; seed: number; tour: { rx: number; rz: number; pace: number; start: number } | null; x: number; z: number }[] = []
   for (const o of [...model.scene.children] as Mesh[]) {
     if (!o.isMesh) continue
     const old = o.material as ShaderMaterial
@@ -149,26 +150,29 @@ export async function buildSet(id: ArenaId, shared: Shared, detail: Texture): Pr
       const at = o.userData.at as [number, number, number] | undefined
       if (at) {
         o.position.x += at[0]; o.position.y += at[1]; o.position.z += at[2]
-        movers.push({ o, y: o.position.y, seed: movers.length * 1.7, kind: String(o.userData.move ?? 'bob'), x: o.position.x, z: o.position.z })
+        const { move, rx, rz, pace, start } = o.userData as { move?: string; rx: number; rz: number; pace: number; start: number }
+        movers.push({ o, y: o.position.y, seed: movers.length * 1.7, tour: move === 'tour' ? { rx, rz, pace, start } : null, x: o.position.x, z: o.position.z })
       }
       root.add(o)
     }
     old.dispose()
   }
+  root.add(buildBirds(id, shared))
   return {
     root,
     shore,
     update(t) {
       for (const m of movers) {
-        if (m.kind === 'bob') {
-          m.o.position.y = m.y + Math.sin(t * 0.9 + m.seed) * 0.04
-          m.o.rotation.z = Math.sin(t * 0.7 + m.seed * 2) * 0.022
-          m.o.rotation.x = Math.sin(t * 0.6 + m.seed * 3) * 0.018
-        } else if (m.kind === 'cross') {
-          // Traversée lente, aller sans retour visible
-          const span = 130
-          m.o.position.x = ((((m.x + t * 0.55 + span / 2) % span) + span) % span) - span / 2
-          m.o.position.y = m.y + Math.sin(t * 0.8 + m.seed) * 0.03
+        const { o, tour } = m
+        o.position.y = m.y + Math.sin(t * 0.9 + m.seed) * 0.04
+        o.rotation.z = Math.sin(t * 0.7 + m.seed * 2) * 0.022
+        o.rotation.x = Math.sin(t * 0.6 + m.seed * 3) * 0.018
+        if (tour) {
+          // Boucle allongée : le bateau vire de lui-même, sans demi-tour brusque
+          const a = tour.start + (t * tour.pace) / tour.rx, s = Math.sin(a), c = Math.cos(a)
+          o.position.x = m.x + c * tour.rx
+          o.position.z = m.z + s * tour.rz
+          o.rotation.y = Math.atan2(-c * tour.rz, -s * tour.rx)
         }
       }
     },

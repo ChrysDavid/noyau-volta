@@ -283,10 +283,11 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       if (lost || disposed || !stage || !water) return
       if (quality.tick(frameMs)) configure()
       const dt = clamp(frameMs / 1000, 0, 0.05)
-      if (source) {
-        alpha = source.advance(frameMs, onEvent)
-        prev = source.prev
-        state = source.state
+      const film = source
+      if (film) {
+        alpha = film.advance(frameMs, onEvent)
+        prev = film.prev
+        state = film.state
       }
       if (!state.paused || source) shared.uTime.value += dt
       const t = shared.uTime.value

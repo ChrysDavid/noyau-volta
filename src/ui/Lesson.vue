@@ -1,0 +1,112 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { TutorialHint, TutorialStage } from '@/contracts/tutorial'
+import { useI18n } from '@/i18n'
+import { useGame } from './context'
+import Hud from './Hud.vue'
+import Icon from './Icon.vue'
+import { keyName } from './keys'
+
+/**
+ * Trois gestes, sur la vraie piste et avec les vraies commandes. Le déroulé vient du moteur : ici on montre seulement.
+ * Le signe à gauche des mots est la commande à toucher ; il s'enfonce, tient et se relève comme le geste demandé.
+ */
+defineProps<{ touch: boolean; ended: boolean }>()
+const emit = defineEmits<{ skip: []; done: [] }>()
+const game = useGame()
+const t = useI18n()
+
+type Step = Exclude<TutorialStage, 'done'>
+const STEPS: readonly Step[] = ['push', 'echo', 'parry']
+const ICON = { push: 'charge', echo: 'echo', parry: 'parry' } as const
+
+const stage = ref<TutorialStage>('push')
+const hint = ref<TutorialHint>('press')
+/** Un écho adverse est en route : l'anneau se resserre autour du signe. */
+const flying = ref(false)
+const ring = ref<HTMLElement>()
+
+const at = computed(() => (stage.value === 'done' ? STEPS.length : STEPS.indexOf(stage.value)))
+const step = computed<Step>(() => STEPS[Math.min(at.value, 2)]!)
+const words = computed(() => {
+  const l = t.value.learn
+  if (step.value === 'parry' && hint.value === 'get-ready') return flying.value ? l.say.parry['get-ready'] : l.say.parry.wait
+  return (l.say[step.value] as Partial<Record<TutorialHint, string>>)[hint.value] ?? ''
+})
+const action = computed(() => (step.value === 'parry' ? 'parry' : 'charge'))
+/** Ce que fait le doigt : appuyer, tenir, lâcher, taper, ou rien. */
+const move = computed(() => {
+  switch (hint.value) {
+    case 'hold': return 'held'
+    case 'release': return 'up'
+    case 'parry-now': return 'tap'
+    case 'get-ready': case 'watch': return 'still'
+    case 'success': return 'ok'
+    default: return 'down'
+  }
+})
+/** Commande à faire battre : seulement quand il faut la toucher. */
+const cue = computed(() => (['success', 'watch'].includes(hint.value) || (step.value === 'parry' && !flying.value) ? '' : action.value))
+
+watch(hint, (h) => h === 'success' && stage.value !== 'done' && game.audio.ui('unlock'))
+let off = () => {}
+let shown = ''
+onMounted(() => {
+  off = game.session.onFrame((s) => {
+    const l = game.session.tutorial
+    if (!l) return
+    if (l.hint !== hint.value) hint.value = l.hint
+    if (l.stage !== stage.value) {
+      stage.value = l.stage
+      if (l.stage === 'done') emit('done')
+    }
+    const e = s.echo && s.echo.target === 0 ? s.echo.remainingMs / s.echo.totalMs : 0
+    if (e > 0 !== flying.value) flying.value = e > 0
+    const v = e.toFixed(2)
+    if (v !== shown) ring.value?.style.setProperty('--e', (shown = v))
+  })
+})
+onBeforeUnmount(() => off())
+</script>
+
+<template>
+  <div class="lesson" :class="{ ended }">
+    <Hud solo bare :touch="touch" :roles="['', '']" :cue="cue" :rest="action === 'charge' ? 'parry' : 'charge'" />
+    <button class="btn skip" @click="emit('skip')">{{ t.learn.skip }}</button>
+    <div class="head">
+      <ol class="steps">
+        <li v-for="(s, i) in STEPS" :key="s" :class="{ done: i < at, now: i === at }" :aria-current="i === at ? 'step' : undefined">
+          <span class="dot"><Icon :name="i < at ? 'check' : ICON[s]" /></span>{{ t.learn.steps[s] }}
+        </li>
+      </ol>
+      <p class="say display" :class="{ long: words.length > 26 }" role="status">
+        <span ref="ring" class="sign" :data-move="move" :data-threat="flying || undefined" aria-hidden="true">
+          <i class="ring" />
+          <span class="cap"><Icon v-if="move === 'ok'" name="check" /><Icon v-else-if="hint === 'watch'" name="echo" /><Icon v-else-if="touch" :name="action" /><template v-else>{{ keyName(game.settings.keys[action][0]) }}</template></span>
+        </span>
+        <span :key="words" class="words">{{ words }}</span>
+      </p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.lesson { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.25s; }
+.lesson.ended { opacity: 0; visibility: hidden; }
+.skip { position: absolute; top: calc(var(--top) * 0.7); right: var(--right); pointer-events: auto; }
+
+/* Même coque suspendue que le tableau de marque */
+.head { position: absolute; inset: calc(var(--top) * 0.7) 0 auto; display: grid; justify-items: center; gap: clamp(8px, 2.6vmin, 30px); }
+.steps { display: flex; gap: 1.5em; padding: 0.45em 1.5em 0.5em; background: var(--night); border-radius: 8px 8px 30px 30px; border-bottom: 3px solid var(--kaolin); }
+.steps li { display: flex; align-items: center; gap: 0.5em; font-weight: 650; color: var(--mist); white-space: nowrap; }
+.dot { display: grid; place-items: center; width: 2.3em; height: 2.3em; border: 2px solid var(--line); border-radius: 6px 14px 6px 14px; }
+.now { color: var(--kaolin); }
+.now .dot { background: var(--kaolin); border-color: var(--kaolin); color: var(--night); }
+.done .dot { border-color: var(--kaolin); color: var(--kaolin); }
+
+@media (max-height: 460px) {
+  .steps { gap: 0.9em; padding: 0.3em 1em 0.35em; }
+  .steps li:not(.now) { gap: 0; font-size: 0; }
+  .dot { font-size: 14px; }
+}
+</style>

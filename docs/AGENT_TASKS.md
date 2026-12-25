@@ -9,5 +9,9 @@
 | ART-001 | jalon 1 intégré, jalon 2 en cours | B | Claude Opus, effort max | rendu, interface, textes, public | reports/ART-001.md |
 | UI-002 | écrit et testé, à brancher par B | E | Claude Sonnet 5.5 High (agy) | ScoresSheet, OfflinePanel, booth, extra | à venir |
 | DEMO-001 | écrit et testé, à habiller par B | D | Gemini Neon High (agy) | src/game/demo, SUBMISSION, VIDEO_SCRIPT | à venir |
-| QA-001 | en cours sur la version jouable | C | Claude Sonnet 5.6, medium | tests/e2e, reports | à venir |
+| QA-001 | terminé, 3 défauts P2 | C | Claude Sonnet 5.6, medium | tests/e2e, reports | à venir |
 | JB-001 | en cours, lancé par Chrys David dans Air | F | Junie (abonnement AI Ultimate) | tests/unit/review-services, reports | à venir, brief dans JETBRAINS.md |
+| ART-2D | en cours | B2 | Claude Opus 5.6, effort max | src/render2d | rendu Canvas 2D de secours, à venir |
+| TUTO-001 | écrit et testé, à habiller par B | D | Gemini Neon High (agy) | src/game/tutorial | tutoriel jouable, à venir |
+| AUDIO-002 | intégré, à écouter | D2 | Gemini Neon High (agy), quota Sonnet épuisé | src/audio, PLAYTEST | sons mesurés et protocole joueurs, à venir |
+| WEB-001 | en cours | A | chef | src/app, src/contracts | bascule 3D vers 2D et tutoriel raccordés à la session |

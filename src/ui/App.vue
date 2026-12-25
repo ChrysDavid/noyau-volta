@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
-import type { ArenaId, AudioEngine, GameEvent, GameState, PwaService, Settings, Store } from '@/contracts'
+import { createGameRenderer, type ResilientRenderer } from '@/app/renderer'
+import type { ArenaId, AudioEngine, GameEvent, GameMode, GameState, PwaService, ScoreEntry, Settings, Store } from '@/contracts'
 import { challenges } from '@/contracts/config'
 import type { GameSession, MatchSetup } from '@/contracts/session'
+import type { DemoStage } from '@/game/demo'
 import { createI18n, I18N } from '@/i18n'
-import { createRenderer, type ArenaRenderer } from '@/render'
+import { extra } from '@/i18n/extra'
+import Board from './Board.vue'
+import { BOOTH_IDLE_MS, BOOTH_MAX_LEVEL, createBooth, type BoothPlayers } from './booth'
 import { GAME, type Game } from './context'
 import CreditsSheet from './CreditsSheet.vue'
 import DuelSheet from './DuelSheet.vue'
 import Hud from './Hud.vue'
 import Icon from './Icon.vue'
+import Lesson from './Lesson.vue'
 import { learnKey } from './keys'
 import MatchMenu, { type Outcome } from './MatchMenu.vue'
 import PathSheet from './PathSheet.vue'
+import { usePwa } from './pwa'
 import { countEvent, newTally, scoreOf } from './score'
+import ScoresSheet from './ScoresSheet.vue'
 import SettingsSheet from './SettingsSheet.vue'
+import { createShow } from './show'
+import Steps from './Steps.vue'
 import './theme.css'
 import Title from './Title.vue'
 
@@ -24,8 +33,10 @@ const { session, audio, store, pwa } = props
 // ───────────── Partagé ─────────────
 const settings = reactive<Settings>(structuredClone(store.settings))
 const progress = reactive({ ...store.progress })
-let renderer: ArenaRenderer | null = null
+let renderer: ResilientRenderer | null = null
 const t = createI18n(() => settings.lang)
+const x = computed(() => extra[settings.lang])
+const { snap } = usePwa(pwa)
 const game: Game = {
   session, audio, store, pwa, settings, progress,
   renderer: () => renderer,
@@ -51,17 +62,21 @@ watch(() => settings.reducedMotion, (r) => renderer?.setReducedMotion(r))
 watch(() => settings.cameraShake, (c) => renderer?.setShake(c))
 
 // ───────────── Écrans ─────────────
-type Panel = 'path' | 'duel' | 'settings' | 'credits'
+type Panel = 'path' | 'duel' | 'settings' | 'credits' | 'scores'
 const canvas = ref<HTMLCanvasElement>()
 const screen = ref<'home' | 'match'>('home')
 const panel = ref<Panel | null>(null)
 const paused = ref(false)
 const outcome = ref<Outcome | null>(null)
 const setup = ref<MatchSetup | null>(null)
+/** Tutoriel : 'on' pendant les trois gestes, 'done' sur l'écran de fin. */
+const lesson = ref<'' | 'on' | 'done'>('')
 const ready = ref(false)
 const starting = ref(false)
-const failed = ref(false)
 const lost = ref(false)
+const flat = ref(false)
+/** Ni 3D ni 2D n'ont pu charger le décor (fichier manquant hors connexion) : on propose de recharger, sans bloquer les menus. */
+const missing = ref(false)
 const touch = ref(matchMedia('(pointer: coarse)').matches)
 const portrait = ref(innerHeight > innerWidth)
 
@@ -76,8 +91,9 @@ const roles = computed<[string, string]>(() => {
 let tally = [newTally(), newTally()] as [ReturnType<typeof newTally>, ReturnType<typeof newTally>]
 let timer = 0
 
-async function start(s: MatchSetup) {
-  if (starting.value || failed.value) return
+/** `s` nul : tutoriel, dans l'arène déjà affichée. */
+async function start(s: MatchSetup | null) {
+  if (starting.value) return
   audio.ui('tap')
   immersive()
   starting.value = true
@@ -85,12 +101,17 @@ async function start(s: MatchSetup) {
   outcome.value = null
   paused.value = false
   clearTimeout(timer)
+  keepScore()
   tally = [newTally(), newTally()]
   setup.value = s
+  lesson.value = s ? '' : 'on'
   try {
     screen.value = 'match'
     frame()
-    await session.startMatch(s)
+    await (s ? session.startMatch(s) : session.startTutorial(homeArena.value))
+  } catch {
+    missing.value = true
+    quit()
   } finally {
     starting.value = false
   }
@@ -98,11 +119,56 @@ async function start(s: MatchSetup) {
 const solo = (i: number) => start({ mode: 'solo', arena: challenges[i]!.arena, bot: { profile: challenges[i]!.profile, level: challenges[i]!.level }, challenge: i })
 const duel = (arena: ArenaId) => start({ mode: 'duel', arena })
 
+// ───────────── Tutoriel ─────────────
+/** Première partie : le tutoriel ouvre la voie, puis le match suit. */
+let thenPlay = false
+const play = () => (progress.helpSeen ? solo(nextIndex.value) : learn(true))
+function learn(first = false) {
+  thenPlay = first
+  return start(null)
+}
+function learned() {
+  if (progress.helpSeen) return
+  store.saveProgress({ helpSeen: true })
+  game.sync()
+}
+function skipLesson() {
+  learned()
+  return thenPlay ? solo(nextIndex.value) : quit()
+}
+function endLesson() {
+  learned()
+  lesson.value = 'done'
+  // Le moteur du tutoriel ne finit pas de match : la fête est demandée ici
+  const e = { type: 'match-over', winner: 0 } as const
+  renderer?.onEvent(e)
+  audio.onEvent(e)
+}
+
+// ───────────── Score de la partie ─────────────
+/** Fini mais pas signé. Rejouer, quitter ou fermer l'onglet le garde quand même, sans alias. Un seul enregistrement par partie. */
+const pending = ref<{ points: number; mode: GameMode } | null>(null)
+const signed = ref<string | null>(null)
+const today = ref<readonly ScoreEntry[]>(store.todayScores())
+function keepScore() {
+  if (pending.value) store.addScore({ alias: '', ...pending.value, at: Date.now() })
+  pending.value = null
+  signed.value = null
+  today.value = store.todayScores()
+}
+function onSaved(e: ScoreEntry) {
+  signed.value = e.alias
+  pending.value = null
+  today.value = store.todayScores()
+}
+
 function replay() {
   audio.ui('tap')
+  keepScore()
   tally = [newTally(), newTally()]
   outcome.value = null
   paused.value = false
+  if (lesson.value) lesson.value = 'on'
   clearTimeout(timer)
   session.rematch()
 }
@@ -111,16 +177,30 @@ function quit() {
   clearTimeout(timer)
   outcome.value = null
   paused.value = false
+  panel.value = null
+  keepScore()
+  if (lesson.value) learned()
+  lesson.value = ''
   session.stop()
   screen.value = 'home'
   setup.value = null
   frame()
-  if (renderer) void renderer.setArena(homeArena.value)
+  void scenery()
   audio.setArena(homeArena.value)
   void nextTick(() => document.querySelector<HTMLElement>('.home .main')?.focus({ preventScroll: true }))
 }
+/** Décor de l'accueil. */
+async function scenery() {
+  try {
+    await renderer?.setArena(homeArena.value)
+    missing.value = false
+  } catch {
+    missing.value = true
+  }
+}
+const reload = () => location.reload()
 function pause() {
-  if (screen.value === 'match' && !outcome.value && !starting.value) session.pause()
+  if (screen.value === 'match' && !outcome.value && lesson.value !== 'done' && !starting.value) session.pause()
 }
 function resume() {
   audio.ui('tap')
@@ -134,6 +214,65 @@ function open(p: Panel) {
 function close() {
   audio.ui('back')
   panel.value = null
+  today.value = store.todayScores()
+  // Le bouton d'origine a pu disparaître (score signé) : le clavier repart du bouton principal
+  void nextTick(() => document.activeElement === document.body && document.querySelector<HTMLElement>('.layer .main, .home .main')?.focus({ preventScroll: true }))
+}
+
+// ───────────── Mode stand ─────────────
+/** L'accueil devient une borne : deux boutons, les meilleurs scores, une démonstration quand personne ne joue. */
+const booth = createBooth()
+const stand = ref(location.hash === '#stand')
+const back = ref<number | null>(null)
+const show = ref<DemoStage | null>(null)
+const SHOW_AFTER_MS = 15_000
+let stirred = 0
+
+function setStand(on: boolean) {
+  audio.ui(on ? 'tap' : 'back')
+  stand.value = on
+  booth.reset()
+  stirred = performance.now()
+  history.replaceState(null, '', on ? '#stand' : location.pathname + location.search)
+  if (on) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined)
+  else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+  void nextTick(() => document.querySelector<HTMLElement>('.home .main')?.focus({ preventScroll: true }))
+}
+const playBooth = (p: BoothPlayers) => start(booth.start(p, performance.now()))
+const next = () => (stand.value && !lesson.value ? playBooth(booth.state.players ?? 'solo') : solo(nextIndex.value))
+
+function startShow() {
+  if (!renderer || !ready.value || starting.value) return
+  show.value = 'charge'
+  renderer.setView('match')
+  renderer.setSource(createShow((s) => (show.value = s), stopShow))
+}
+function stopShow() {
+  stirred = performance.now()
+  if (!show.value) return
+  show.value = null
+  renderer?.setSource(null)
+  if (screen.value === 'home') renderer?.setView('menu')
+}
+/** Toute action : quelqu'un est là. */
+function stir() {
+  stirred = performance.now()
+  booth.touch(stirred)
+  back.value = null
+  stopShow()
+}
+function watchStand() {
+  if (!stand.value || starting.value || document.hidden) return
+  const now = performance.now()
+  const idle = now - stirred
+  if (screen.value === 'match') {
+    // Partie abandonnée, pause ou tutoriel oubliés : la borne se libère comme après un résultat
+    if (booth.tick(now) || idle > BOOTH_IDLE_MS) return quit()
+    const left = booth.idleRemainingMs(now)
+    back.value = left !== null && left <= 10_000 ? Math.ceil(left / 1000) : null
+  } else if (panel.value) {
+    if (idle > BOOTH_IDLE_MS) close()
+  } else if (!show.value && idle > SHOW_AFTER_MS) startShow()
 }
 
 function onEvent(e: GameEvent, s: GameState) {
@@ -154,7 +293,13 @@ function onEvent(e: GameEvent, s: GameState) {
   }
   const side = solo ? 0 : e.winner
   const score = side === null || side === undefined ? null : scoreOf(tally[side], m.bot?.level ?? 1)
+  const points = score?.points ?? 0
+  const rank = points ? store.todayScores().filter((r) => r.points >= points).length + 1 : null
+  pending.value = points ? { points, mode: m.mode } : null
+  signed.value = null
+  if (stand.value) booth.finish(e.winner, performance.now())
   const res: Outcome = {
+    rank: rank && rank <= 20 ? rank : null, fresh: win && i === before,
     winner: e.winner, rounds: [s.players[0].roundsWon, s.players[1].roundsWon], solo, challenge: i, score, unlocked, finished: win && i === challenges.length - 1 && before < challenges.length,
   }
   // Le champion gagnant a le temps de fêter avant le panneau
@@ -185,12 +330,12 @@ function fit() {
 }
 function onKey(e: KeyboardEvent) {
   learnKey(e)
-  if (e.code === 'Escape' && screen.value === 'match' && !panel.value && !outcome.value) return paused.value ? resume() : pause()
+  if (e.code === 'Escape' && screen.value === 'match' && !panel.value && !outcome.value && lesson.value !== 'done') return paused.value ? resume() : pause()
   if (!e.code.startsWith('Arrow') || (e.target as HTMLElement).tagName === 'INPUT') return
   // Flèches : passer d'un bouton à l'autre dans l'écran courant
   const box = document.querySelector('[role="dialog"]:last-of-type') ?? document.querySelector('.home')
   const all = [...(box?.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])') ?? [])]
-  if (!all.length || (screen.value === 'match' && !paused.value && !outcome.value)) return
+  if (!all.length || (screen.value === 'match' && !paused.value && !outcome.value && lesson.value !== 'done')) return
   e.preventDefault()
   const i = all.indexOf(document.activeElement as HTMLElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1
   all[(i + d + all.length) % all.length]!.focus()
@@ -209,13 +354,18 @@ onMounted(async () => {
   addEventListener('keydown', wake)
   coarse.addEventListener('change', onPointer)
   offs = [session.onEvent(onEvent)]
-  try {
-    renderer = createRenderer(canvas.value!)
-  } catch {
-    failed.value = true
-    return
+  for (const n of ['pointerdown', 'pointermove', 'keydown'] as const) {
+    addEventListener(n, stir, { passive: true })
+    offs.push(() => removeEventListener(n, stir))
   }
-  offs.push(renderer.onLost((l) => (lost.value = l)))
+  addEventListener('pagehide', keepScore)
+  offs.push(() => removeEventListener('pagehide', keepScore))
+  const clock = setInterval(watchStand, 250)
+  offs.push(() => clearInterval(clock))
+  // Sans WebGL, ou si un décor ne charge pas, le rendu passe de lui-même en 2D
+  renderer = createGameRenderer(canvas.value!)
+  offs.push(renderer.onLost((l) => (lost.value = l)), renderer.onMode((m) => (flat.value = m === '2d')))
+  flat.value = renderer.mode === '2d'
   renderer.setQuality(settings.quality)
   renderer.setReducedMotion(settings.reducedMotion)
   renderer.setShake(settings.cameraShake)
@@ -223,7 +373,7 @@ onMounted(async () => {
   fit()
   session.attachRenderer(renderer)
   audio.setArena(homeArena.value)
-  if (!setup.value) await renderer.setArena(homeArena.value)
+  if (!setup.value) await scenery()
   ready.value = true
 })
 onBeforeUnmount(() => {
@@ -244,41 +394,67 @@ onBeforeUnmount(() => {
     <canvas ref="canvas" class="view" aria-hidden="true" />
     <div class="cover" :class="{ gone: ready && !starting }" aria-hidden="true" />
 
-    <template v-if="failed">
-      <section class="fault" role="alert"><h1 class="display">{{ t.webgl.title }}</h1><p>{{ t.webgl.text }}</p></section>
-    </template>
-
-    <template v-else-if="screen === 'home'">
-      <section class="home" :inert="!!panel">
+    <template v-if="screen === 'home'">
+      <section class="home" :class="{ away: show }" :inert="!!panel || !!show">
         <Title v-if="ready" />
-        <div class="low">
-          <p class="tag">{{ t.home.tagline }}</p>
+        <aside class="notes">
+          <span v-if="snap.offline === 'ready'" class="chip"><Icon name="check" />{{ x.offline.chip }}</span>
+          <button v-if="snap.updateReady" class="btn" @click="pwa.applyUpdate()"><Icon name="update" /><span class="two">{{ x.offline.apply }}<small>{{ x.offline.updateTitle }}</small></span></button>
+          <button v-else-if="snap.canInstall" class="btn" @click="pwa.install()"><Icon name="install" />{{ x.offline.install }}</button>
+        </aside>
+        <div v-if="stand" class="low stand">
+          <Board class="podium" :rows="today" :limit="3" :aria-label="x.scores.top" />
           <div class="modes">
-            <button class="btn" @click="open('duel')"><span class="two">{{ t.home.duel }}<small>{{ t.home.duelSub }}</small></span></button>
-            <button class="btn main" @click="solo(nextIndex)"><span class="two"><b class="display">{{ t.home.play }}</b><small>{{ allDone ? t.home.playDone : t.home.playSub(nextIndex + 1, t.arena[homeArena]) }}</small></span></button>
-            <button class="btn" @click="open('path')"><span class="two">{{ t.home.path }}<small>{{ t.home.pathSub(progress.cleared, challenges.length) }}</small></span></button>
+            <button class="btn main" @click="playBooth('solo')"><span class="two"><b class="display">{{ x.booth.solo }}</b><small>{{ x.booth.soloSub }}</small></span></button>
+            <button class="btn big" @click="playBooth('duel')"><span class="two"><b class="display">{{ x.booth.duel }}</b><small>{{ x.booth.duelSub }}</small></span></button>
           </div>
           <nav>
             <button class="btn quiet" @click="open('settings')">{{ t.home.settings }}</button>
+            <button class="btn quiet" @click="learn()">{{ t.learn.name }}</button>
+            <button class="btn quiet" @click="open('scores')">{{ x.scores.title }}</button>
+            <button class="btn quiet" @click="setStand(false)">{{ x.booth.leave }}</button>
+            <button class="btn quiet" :lang="settings.lang === 'fr' ? 'en' : 'fr'" @click="game.save({ lang: settings.lang === 'fr' ? 'en' : 'fr' })">{{ settings.lang === 'fr' ? 'English' : 'Français' }}</button>
+          </nav>
+        </div>
+        <div v-else class="low">
+          <p class="tag">{{ t.home.tagline }}</p>
+          <div class="modes">
+            <button class="btn" @click="open('duel')"><span class="two">{{ t.home.duel }}<small>{{ t.home.duelSub }}</small></span></button>
+            <button class="btn main" @click="play"><span class="two"><b class="display">{{ t.home.play }}</b><small>{{ !progress.helpSeen ? t.learn.first : allDone ? t.home.playDone : t.home.playSub(nextIndex + 1, t.arena[homeArena]) }}</small></span></button>
+            <button class="btn" @click="open('path')"><span class="two"><span class="road">{{ t.home.path }}<Steps :cleared="progress.cleared" /></span><small>{{ t.home.pathSub(progress.cleared, challenges.length) }}</small></span></button>
+          </div>
+          <nav>
+            <button class="btn quiet" @click="open('settings')">{{ t.home.settings }}</button>
+            <button class="btn quiet" @click="learn()">{{ t.learn.name }}</button>
+            <button class="btn quiet" @click="open('scores')">{{ x.scores.title }}</button>
+            <button class="btn quiet" @click="setStand(true)">{{ x.booth.title }}</button>
             <button class="btn quiet" @click="open('credits')">{{ t.home.credits }}</button>
             <button class="btn quiet" :lang="settings.lang === 'fr' ? 'en' : 'fr'" @click="game.save({ lang: settings.lang === 'fr' ? 'en' : 'fr' })">{{ settings.lang === 'fr' ? 'English' : 'Français' }}</button>
           </nav>
         </div>
       </section>
+      <div v-if="show" class="show">
+        <p class="say display long"><span class="sign" data-move="down"><span class="cap"><Icon :name="show" /></span></span><span :key="show" class="words">{{ x.booth.show[show] }}</span></p>
+        <p class="call display">{{ x.booth.call }}</p>
+      </div>
     </template>
 
     <template v-else>
-      <Hud :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome }" :inert="paused || !!outcome" @pause="pause" />
-      <MatchMenu v-if="paused || outcome" :key="outcome ? 'fin' : 'pause'" :outcome="outcome" :inert="!!panel" @resume="resume" @replay="replay" @next="solo(nextIndex)" @settings="open('settings')" @quit="quit" />
+      <Lesson v-if="lesson" :touch="touch" :ended="lesson === 'done'" :inert="paused || lesson === 'done'" @skip="skipLesson" @done="endLesson" />
+      <Hud v-else :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome }" :inert="paused || !!outcome" @pause="pause" />
+      <MatchMenu v-if="paused || outcome || lesson === 'done'" :key="outcome || lesson === 'done' ? 'fin' : 'pause'" :outcome="outcome" :lesson="lesson" :signed="signed"
+        :stand="stand && !lesson && outcome ? { level: setup?.bot?.level ?? 1, max: BOOTH_MAX_LEVEL, solo: !!setup?.bot, back } : null" :inert="!!panel" @resume="resume" @replay="replay" @next="next" @sign="open('scores')" @settings="open('settings')" @quit="quit" />
     </template>
 
     <PathSheet v-if="panel === 'path'" @close="close" @start="solo" />
     <DuelSheet v-else-if="panel === 'duel'" @close="close" @start="duel" />
-    <SettingsSheet v-else-if="panel === 'settings'" @close="close" />
+    <SettingsSheet v-else-if="panel === 'settings'" :in-match="screen === 'match'" :flat="flat" @close="close" />
+    <ScoresSheet v-else-if="panel === 'scores'" :last="pending" @close="close" @saved="onSaved" />
     <CreditsSheet v-else-if="panel === 'credits'" @close="close" />
 
-    <p v-if="(!ready || starting) && !failed" class="wait" role="status">{{ t.loading }}</p>
-    <p v-if="lost" class="wait" role="alert">{{ t.webgl.lost }}</p>
+    <p v-if="!ready || starting" class="wait" role="status">{{ t.loading }}</p>
+    <p v-else-if="lost" class="wait" role="alert">{{ t.scene.lost }}</p>
+    <p v-else-if="missing && screen === 'home' && !panel" class="wait ask" role="alert">{{ t.scene.missing }}<button class="btn" @click="reload">{{ t.scene.reload }}</button></p>
     <section v-if="portrait && touch" class="rotate" role="alert"><Icon name="rotate" /><h2 class="display">{{ t.rotate.title }}</h2><p>{{ t.rotate.text }}</p></section>
   </main>
 </template>
@@ -287,7 +463,10 @@ onBeforeUnmount(() => {
 .view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .cover { position: absolute; inset: 0; background: var(--night); transition: opacity 0.5s; pointer-events: none; }
 .cover.gone { opacity: 0; }
-.home { position: absolute; inset: 0; }
+.home { position: absolute; inset: 0; transition: opacity 0.35s; }
+.home.away { opacity: 0; }
+.notes { position: absolute; top: var(--top); left: var(--left); display: flex; align-items: center; gap: 0.7em; }
+.chip { display: flex; align-items: center; gap: 0.5em; padding: 0.4em 0.9em 0.4em 0.7em; background: var(--night); border-radius: 4px 14px 4px 14px; font-weight: 600; font-size: 0.92em; }
 .low { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: clamp(8px, 1.8vmin, 20px); padding: clamp(50px, 14vmin, 150px) var(--right) var(--bottom) var(--left); background: linear-gradient(0deg, var(--night) 34%, rgb(11 36 35 / 0.82) 62%, rgb(11 36 35 / 0)); }
 .tag { max-width: 44em; text-align: center; font-size: clamp(1em, 2.3vmin, 1.35em); font-weight: 550; text-wrap: balance; }
 .modes { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(20px, 3.4vmin, 40px); }
@@ -296,9 +475,19 @@ onBeforeUnmount(() => {
 .modes .btn:last-child { justify-self: start; border-radius: var(--hull-r); }
 .modes .main { min-width: 13em; justify-content: center; text-align: center; padding-block: 0.7em; }
 .modes .main b { font-size: clamp(1.7em, 4.6vmin, 2.5em); line-height: 1; }
+.modes .road { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+.stand .modes { grid-template-columns: 1fr 1fr; }
+.stand .modes .btn { justify-self: stretch; justify-content: center; text-align: center; border-radius: var(--hull); min-width: 13em; padding-block: 0.7em; }
+.stand .modes b { font-size: clamp(1.5em, 4vmin, 2.2em); line-height: 1.05; }
+.podium { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(62em, 92vw); }
+.podium :deep(li) { background: var(--night); }
+/* Démonstration : la piste seule, une phrase, et l'invitation à jouer */
+.show { position: absolute; inset: calc(var(--top) + 2vmin) 0 calc(var(--bottom) + 3vmin); display: grid; align-content: space-between; justify-items: center; pointer-events: none; }
+.call { padding: 0.5em 1.3em 0.55em; background: var(--core); color: var(--night); border-radius: var(--hull); font-size: clamp(1.4em, 4.2vmin, 2.6em); animation: call 1.6s ease-in-out infinite; }
+@keyframes call { 50% { transform: scale(1.05); } }
 nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em; }
 .wait { position: absolute; left: 50%; bottom: 46%; transform: translateX(-50%); padding: 0.6em 1.2em; background: var(--night); border-radius: var(--hull); z-index: 40; font-weight: 600; }
-.fault { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 1em; padding: 2em; text-align: center; max-width: 40em; margin: auto; }
+.wait.ask { display: flex; align-items: center; gap: 1em; padding: 0.5em 0.5em 0.5em 1.3em; white-space: nowrap; }
 .rotate { position: absolute; inset: 0; z-index: 60; display: grid; align-content: center; justify-items: center; gap: 0.8em; background: var(--night); text-align: center; font-size: 1.2em; }
 .rotate svg { width: 5em; height: 5em; color: var(--core); }
 @media (max-height: 460px) {

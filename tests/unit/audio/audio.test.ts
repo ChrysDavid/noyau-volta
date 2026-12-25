@@ -408,3 +408,87 @@ describe('ambiance par arène', () => {
     }
   })
 })
+
+describe('voix des champions (Terre vs Eau)', () => {
+  const voiceSig = (e: GameEvent) => {
+    const c = new FakeAudioContext()
+    const a = createAudio({ createContext: () => c as unknown as AudioContext })
+    a.unlock()
+    a.onEvent(e)
+    return c.sources.map((s) => `${s.type}:${s.frequency.calls[0]?.[1] ?? ''}`).join('|')
+  }
+
+  it('Terre (0) et Eau (1) ont des voix distinctes sur poussée, surcharge, victoire de manche et de match', () => {
+    const pairs: Array<[string, GameEvent, GameEvent]> = [
+      ['push-full', { type: 'push', player: 0, power: 1 }, { type: 'push', player: 1, power: 1 }],
+      ['push-light', { type: 'push', player: 0, power: 0.15 }, { type: 'push', player: 1, power: 0.15 }],
+      ['overload', { type: 'overload', player: 0 }, { type: 'overload', player: 1 }],
+      ['round-over', { type: 'round-over', winner: 0, reason: 'edge' }, { type: 'round-over', winner: 1, reason: 'edge' }],
+      ['match-over', { type: 'match-over', winner: 0 }, { type: 'match-over', winner: 1 }],
+    ]
+    for (const [label, e0, e1] of pairs) {
+      expect(voiceSig(e0), label).not.toBe(voiceSig(e1))
+    }
+  })
+
+  it('une victoire inclut aussi le soupir de défaite côté perdant (panoramique opposé)', () => {
+    unlocked()
+    audio.onEvent({ type: 'round-over', winner: 0, reason: 'time' })
+    const pans = ctx.nodes.filter((n): n is FakePanner => n instanceof FakePanner).map((p) => p.pan.value)
+    expect(pans.some((p) => p < 0)).toBe(true)
+    expect(pans.some((p) => p > 0)).toBe(true)
+  })
+})
+
+describe('montée musicale (fin de manche serrée et prolongation)', () => {
+  const runTension = (s: GameState, steps = 40, dt = 0.05) => {
+    const before = ctx.sources.length
+    for (let i = 0; i < steps; i++) {
+      ctx.advance(dt)
+      audio.update(s)
+    }
+    return ctx.sources.length - before
+  }
+
+  it('joue en fin de manche serrée et se tait loin de la fin ou si l’écart est large', () => {
+    unlocked()
+    expect(runTension(state({ roundRemainingMs: 18000, core: { position: 0, velocity: 0 } }))).toBe(0)
+    expect(runTension(state({ roundRemainingMs: 3000, core: { position: 0.8, velocity: 0 } }))).toBe(0)
+    expect(runTension(state({ roundRemainingMs: 3000, core: { position: 0.1, velocity: 0 } }))).toBeGreaterThan(4)
+  })
+
+  it('joue plus vite en prolongation et se coupe en pause ou fin de manche', () => {
+    unlocked()
+    const closeCount = runTension(state({ roundRemainingMs: 4000, overtime: false, core: { position: 0.05, velocity: 0 } }), 50, 0.05)
+    ctx = unlockedFresh()
+    const otCount = runTension(state({ roundRemainingMs: 4000, overtime: true, core: { position: 0.05, velocity: 0 } }), 50, 0.05)
+    expect(otCount).toBeGreaterThan(closeCount)
+    expect(runTension(state({ paused: true, roundRemainingMs: 2000, overtime: true }))).toBe(0)
+    expect(runTension(state({ phase: 'round-over', roundRemainingMs: 2000, overtime: true }))).toBe(0)
+  })
+})
+
+describe('enveloppes anti-clic et initialisation des bus', () => {
+  it('les enveloppes ponctuelles démarrent et ferment à 0', () => {
+    unlocked()
+    audio.onEvent({ type: 'echo-reversed', player: 0, dir: 1 })
+    const envs = ctx.nodes.filter((n): n is FakeGain => n instanceof FakeGain).slice(2)
+    expect(envs.length).toBeGreaterThan(0)
+    for (const g of envs) {
+      expect(g.gain.calls[0]?.[0]).toBe('set')
+      expect(g.gain.calls[0]?.[1]).toBe(0)
+      const last = g.gain.calls[g.gain.calls.length - 1]
+      expect(last?.[0]).toBe('lin')
+      expect(last?.[1]).toBe(0)
+    }
+  })
+
+  it('les bus fx et amb sont initialisés sans transitoire dès unlock()', () => {
+    unlocked()
+    const [fx, amb] = ctx.nodes.filter((n): n is FakeGain => n instanceof FakeGain)
+    expect(fx!.gain.calls[0]?.[0]).toBe('set')
+    expect(amb!.gain.calls[0]?.[0]).toBe('set')
+    expect(fx!.gain.value).toBeCloseTo(0.64)
+    expect(amb!.gain.value).toBeCloseTo(0.15)
+  })
+})

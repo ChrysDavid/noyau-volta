@@ -1,4 +1,5 @@
 import type { ArenaId, BotLevel, BotProfile, GameEvent, GameMode, GameRenderer, GameState, InputAdapter } from './index'
+import type { TutorialEngine } from './tutorial'
 
 export interface MatchSetup {
   readonly mode: GameMode
@@ -15,6 +16,10 @@ export interface GameSession {
   readonly state: GameState
   attachRenderer(r: GameRenderer): void
   startMatch(setup: MatchSetup): Promise<void>
+  /** Tutoriel jouable. Se termine quand `tutorial.stage` vaut 'done' ; appeler ensuite startMatch ou stop. */
+  startTutorial(arena: ArenaId): Promise<void>
+  /** Non nul pendant le tutoriel ; à lire dans onFrame. */
+  readonly tutorial: TutorialEngine | null
   rematch(): void
   pause(): void
   resume(): void

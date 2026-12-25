@@ -63,6 +63,22 @@ export const en: Messages = {
     roundNull: 'No winner',
     reason: { edge: 'Rival edge reached', time: 'Ahead on time', overtime: 'Ahead in overtime', null: 'Nobody ahead' },
   },
+  learn: {
+    name: 'Tutorial',
+    first: 'Three moves, then the match',
+    skip: 'Skip',
+    steps: { push: 'Push', echo: 'Echo', parry: 'Parry' },
+    say: {
+      push: { press: 'Press and hold', hold: 'A little longer', release: 'Let go!', 'too-short': 'Too short, hold longer', overload: 'Too long, let go sooner', success: 'Good push!' },
+      echo: { press: 'Charge up to the ring', hold: 'Hold until the ring', release: 'Echo ready, let go!', watch: 'Your push comes back alone', 'too-short': 'Too short, reach the ring', overload: 'Too long, stop at the ring', success: 'Your echo pushed!' },
+      parry: { wait: 'They are charging an echo', 'get-ready': 'Parry when the ring touches', 'parry-now': 'Now!', 'too-early': 'Too early, wait for it', 'too-late': 'Too late, try again', success: 'Echo reversed!' },
+    },
+    done: 'You know how to play',
+    goal: 'Push the core to the rival edge. Two rounds win the match.',
+    again: 'Do it again',
+    restart: 'Restart the tutorial',
+    quit: 'Leave the tutorial',
+  },
   pause: { title: 'Paused', resume: 'Resume', restart: 'Restart the match', settings: 'Settings', quit: 'Leave the match' },
   result: {
     win: 'Victory',
@@ -110,7 +126,7 @@ export const en: Messages = {
   credits: {
     title: 'Credits',
     // Mention exacte demandée par l'auteur : elle reste en français dans les deux langues
-    tale: 'Librement inspiré d’un conte siti de Vonkoro, en Côte d’Ivoire.',
+    tale: "Librement inspiré d'un conte siti de Vonkoro, en Côte d'Ivoire.",
     fiction: 'The world, the champions and the core are fictional.',
     design: 'A game by Chrys David Brou.',
     fonts: 'Typefaces: Anybody and Atkinson Hyperlegible Next, SIL Open Font License 1.1.',
@@ -119,5 +135,5 @@ export const en: Messages = {
   },
   common: { close: 'Close', on: 'Yes', off: 'No' },
   rotate: { title: 'Turn your phone', text: 'The duel plays in landscape.' },
-  webgl: { title: '3D did not start', text: 'Turn on hardware acceleration in your browser, or open the game in a recent Chrome, Edge, Firefox or Safari.', lost: 'The 3D view was interrupted. It comes back by itself.' },
+  scene: { lost: 'The picture was interrupted. It comes back by itself.', missing: 'The scenery could not load.', reload: 'Reload', flat: 'Showing in 2D: this device does not run the 3D.' },
 }

@@ -16,7 +16,7 @@ b = A.build()
 print(f'[{name}] formes {time.time() - t0:.1f}s', flush=True)
 geos = [b['ground'], *b['solid'], *b['leaf']]
 moving = b.get('moving', {})
-res = solve([*geos, *[g for gs in moving.values() for g in gs['geo']]], Sky(A.SKY, A.AMB), A.SUN, A.SUN_COL, rays, b.get('lamps', ()), water=A.WATER_TINT, extra=b.get('shadow', ()))
+res = solve([*geos, *[g for gs in moving.values() for g in gs['geo']]], Sky(A.SKY, A.AMB), A.SUN, A.SUN_COL, rays, b.get('lamps', ()), water=A.WATER_TINT, extra=b.get('shadow', ()), fill=getattr(A, 'FILL', None))
 print(f'[{name}] lumiere {time.time() - t0:.1f}s', flush=True)
 g = Glb()
 ns, nl = len(b['solid']), len(b['leaf'])

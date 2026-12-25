@@ -13,6 +13,7 @@ interface Resource {
   nodes: AudioNode[]
   sources: AudioScheduledSourceNode[]
   priority: boolean
+  env?: GainNode
 }
 
 interface ToneOpts {
@@ -25,9 +26,12 @@ interface ToneOpts {
   attack?: number
   pan?: number
   lp?: number
+  bp?: number
+  q?: number
   priority?: boolean
   bus?: 'fx' | 'amb'
 }
+
 interface NoiseOpts {
   filter: BiquadFilterType
   f0: number
@@ -36,9 +40,12 @@ interface NoiseOpts {
   at?: number
   dur: number
   gain: number
+  attack?: number
   pan?: number
   priority?: boolean
+  bus?: 'fx' | 'amb'
 }
+
 interface ChargeLoop {
   res: Resource
   osc: OscillatorNode
@@ -47,6 +54,7 @@ interface ChargeLoop {
   filter: BiquadFilterNode
   gain: GainNode
 }
+
 interface Ambience {
   id: ArenaId
   gain: GainNode
@@ -58,6 +66,9 @@ const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v))
 const playerPan = (p: PlayerId) => (p === 0 ? -0.6 : 0.6)
 const MIN_GAIN = 0.0001
 
+// Motif original pentatonique/modal (aucune mélodie existante) pour la montée de fin de manche / prolongation
+const TENSION_SCALE = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33] // D4 E4 G4 A4 C5 D5
+
 export function createAudio(deps: AudioDeps = {}): AudioEngine {
   let ctx: AudioContext | null = null
   let fxBus: GainNode
@@ -67,17 +78,22 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
   let wantedArena: ArenaId | null = null
   let held = false // suspend() demandé : unlock() ne doit pas relancer le contexte
   const voices = new Set<Resource>()
+  const fading = new Set<Resource>()
   const retiring = new Set<Resource>()
   const loops: [ChargeLoop | null, ChargeLoop | null] = [null, null]
   let ambience: Ambience | null = null
   let nextTick = 0
   let tickParity = 0
+  let nextTension = 0
+  let tensionStep = 0
+  let tensionActive = false
 
   // ───────────── Nœuds ─────────────
   const now = () => ctx!.currentTime
 
   function release(r: Resource) {
     voices.delete(r)
+    fading.delete(r)
     retiring.delete(r)
     for (const n of r.nodes) {
       try {
@@ -88,9 +104,10 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     }
     r.nodes.length = 0
     r.sources.length = 0
+    r.env = undefined
   }
 
-  /** Arrêt immédiat (ou presque) d'une ressource puis libération. */
+  /** Arrêt immédiat d'une ressource puis libération. */
   function kill(r: Resource) {
     for (const s of r.sources) {
       try {
@@ -103,33 +120,73 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     release(r)
   }
 
+  /** Extinction douce d'une voix volée (évite les clics en rafale tout en restant sous MAX_VOICES). */
+  function softKill(r: Resource) {
+    voices.delete(r)
+    fading.add(r)
+    const t = now()
+    if (r.env) {
+      r.env.gain.cancelScheduledValues(t)
+      r.env.gain.setTargetAtTime(0, t, 0.004)
+    }
+    r.end = t + 0.03
+    for (const s of r.sources) {
+      try {
+        s.onended = () => release(r)
+        s.stop(t + 0.025)
+      } catch {
+        release(r)
+      }
+    }
+  }
+
   function sweep() {
     if (!ctx) return
     const t = now()
-    for (const r of [...voices, ...retiring]) if (r.end < t - 0.05) release(r)
+    for (const r of [...voices, ...fading, ...retiring]) if (r.end < t - 0.04) release(r)
+  }
+
+  function earliest(set: Set<Resource>, nonPriorityOnly: boolean): Resource | null {
+    let pick: Resource | null = null
+    for (const v of set) {
+      if (nonPriorityOnly && v.priority) continue
+      if (!pick || v.end < pick.end) pick = v
+    }
+    return pick
   }
 
   function admit(priority: boolean): boolean {
-    if (voices.size < MAX_VOICES) return true
-    let victim: Resource | null = null
-    for (const v of voices) {
-      if (!v.priority) {
-        victim = v
-        break
+    sweep()
+    // Anticipe l'extinction douce dès 26 voix actives pour éviter toute coupure sèche sous charge.
+    if (voices.size >= MAX_VOICES - 6 && voices.size + fading.size < MAX_VOICES) {
+      const pre = earliest(voices, true)
+      if (pre) softKill(pre)
+    }
+    if (voices.size + fading.size < MAX_VOICES) return true
+    // Libère d'abord une voix déjà en fondu quasi silencieuse.
+    const faded = earliest(fading, false)
+    if (faded && faded.end <= now() + 0.012) {
+      kill(faded)
+      return true
+    }
+    if (!priority) {
+      const low = earliest(voices, true)
+      if (low && low.end <= now() + 0.06) {
+        kill(low)
+        return true
       }
+      return false
     }
-    if (!victim) {
-      if (!priority) return false
-      victim = voices.values().next().value ?? null
-    }
+    // Voix prioritaire : sacrifie d'abord une voix en fondu (quasi silencieuse), sinon la plus proche de sa fin.
+    const victim = faded ?? earliest(voices, true) ?? earliest(voices, false)
     if (victim) kill(victim)
-    return true
+    return voices.size + fading.size < MAX_VOICES
   }
 
   function pannerFor(value: number | undefined, res: Resource): AudioNode | null {
     if (!value || !ctx!.createStereoPanner) return null
     const p = ctx!.createStereoPanner()
-    p.pan.value = value
+    p.pan.value = Math.max(-1, Math.min(1, value))
     res.nodes.push(p)
     return p
   }
@@ -141,21 +198,26 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     return r
   }
 
+  /** Enveloppe anti-clic : attaque linéaire depuis 0, déclin exponentiel, fermeture linéaire vers 0. */
   function envelope(res: Resource, t0: number, dur: number, gain: number, attack: number): GainNode {
     const env = ctx!.createGain()
+    res.env = env
     res.nodes.push(env)
-    env.gain.setValueAtTime(MIN_GAIN, t0)
-    env.gain.exponentialRampToValueAtTime(Math.max(MIN_GAIN, gain), t0 + attack)
+    const atk = Math.max(0.004, Math.min(attack, dur * 0.45))
+    const peak = Math.max(MIN_GAIN, gain)
+    env.gain.setValueAtTime(0, t0)
+    env.gain.linearRampToValueAtTime(peak, t0 + atk)
     env.gain.exponentialRampToValueAtTime(MIN_GAIN, t0 + dur)
+    env.gain.linearRampToValueAtTime(0, t0 + dur + 0.012)
     return env
   }
 
   function finish(res: Resource, src: AudioScheduledSourceNode, t0: number, dur: number) {
     res.sources.push(src)
-    res.end = t0 + dur + 0.05
+    res.end = t0 + dur + 0.04
     src.onended = () => release(res)
     src.start(t0)
-    src.stop(t0 + dur + 0.03)
+    src.stop(t0 + dur + 0.02)
   }
 
   function tone(o: ToneOpts) {
@@ -166,18 +228,19 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     const osc = ctx.createOscillator()
     res.nodes.push(osc)
     osc.type = o.type ?? 'sine'
-    osc.frequency.setValueAtTime(o.f0, t0)
-    if (o.f1 !== undefined) osc.frequency.exponentialRampToValueAtTime(Math.max(1, o.f1), t0 + o.dur)
+    osc.frequency.setValueAtTime(Math.max(20, o.f0), t0)
+    if (o.f1 !== undefined) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1), t0 + o.dur)
     let tail: AudioNode = osc
-    if (o.lp) {
+    if (o.bp || o.lp) {
       const f = ctx.createBiquadFilter()
-      f.type = 'lowpass'
-      f.frequency.value = o.lp
+      f.type = o.bp ? 'bandpass' : 'lowpass'
+      f.frequency.value = o.bp ?? o.lp!
+      if (o.q !== undefined) f.Q.value = o.q
       res.nodes.push(f)
       tail.connect(f)
       tail = f
     }
-    const env = envelope(res, t0, o.dur, o.gain, Math.min(o.attack ?? 0.005, o.dur / 2))
+    const env = envelope(res, t0, o.dur, o.gain, o.attack ?? 0.008)
     tail.connect(env)
     tail = env
     const pan = pannerFor(o.pan, res)
@@ -200,12 +263,12 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     res.nodes.push(src)
     const f = ctx.createBiquadFilter()
     f.type = o.filter
-    f.Q.value = o.q ?? 0.8
-    f.frequency.setValueAtTime(o.f0, t0)
-    if (o.f1 !== undefined) f.frequency.exponentialRampToValueAtTime(Math.max(10, o.f1), t0 + dur)
+    f.Q.value = o.q ?? 1.0
+    f.frequency.setValueAtTime(Math.max(20, o.f0), t0)
+    if (o.f1 !== undefined) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1), t0 + dur)
     res.nodes.push(f)
     src.connect(f)
-    const env = envelope(res, t0, dur, o.gain, Math.min(0.01, dur / 2))
+    const env = envelope(res, t0, dur, o.gain, o.attack ?? Math.min(0.014, dur * 0.35))
     f.connect(env)
     let tail: AudioNode = env
     const pan = pannerFor(o.pan, res)
@@ -213,20 +276,27 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       tail.connect(pan)
       tail = pan
     }
-    tail.connect(fxBus)
+    tail.connect(o.bus === 'amb' ? ambBus : fxBus)
     res.sources.push(src)
-    res.end = t0 + dur + 0.05
+    res.end = t0 + dur + 0.04
     src.onended = () => release(res)
-    src.start(t0, Math.random() * 0.5)
-    src.stop(t0 + dur + 0.03)
+    src.start(t0, Math.random() * 0.4)
+    src.stop(t0 + dur + 0.02)
   }
 
   // ───────────── Graphe ─────────────
-  const applyVolumes = () => {
+  const applyVolumes = (immediate = false) => {
     if (!ctx) return
     const t = now()
-    fxBus.gain.setTargetAtTime(vol.muted ? 0 : vol.effects * vol.effects, t, 0.02)
-    ambBus.gain.setTargetAtTime(vol.muted ? 0 : vol.ambience * vol.ambience * 0.6, t, 0.05)
+    const fxTarget = vol.muted ? 0 : vol.effects * vol.effects
+    const ambTarget = vol.muted ? 0 : vol.ambience * vol.ambience * 0.6
+    if (immediate) {
+      fxBus.gain.setValueAtTime(fxTarget, t)
+      ambBus.gain.setValueAtTime(ambTarget, t)
+    } else {
+      fxBus.gain.setTargetAtTime(fxTarget, t, 0.02)
+      ambBus.gain.setTargetAtTime(ambTarget, t, 0.05)
+    }
   }
   const silent = () => vol.muted || vol.effects <= 0
 
@@ -244,25 +314,31 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     }
     const c = ctx
     const comp = c.createDynamicsCompressor()
-    comp.threshold.value = -16
+    comp.threshold.value = -14
     comp.knee.value = 12
-    comp.ratio.value = 6
-    comp.attack.value = 0.003
-    comp.release.value = 0.2
+    comp.ratio.value = 8
+    comp.attack.value = 0.002
+    comp.release.value = 0.16
     comp.connect(c.destination)
     fxBus = c.createGain()
     ambBus = c.createGain()
     fxBus.connect(comp)
     ambBus.connect(comp)
+    // Bruit légèrement adouci (1 pôle passe-bas) : évite les sauts Nyquist brutaux tout en gardant de l'air jusqu'à ~8 kHz.
     noiseBuf = c.createBuffer(1, Math.max(1, Math.floor(c.sampleRate * 2)), c.sampleRate)
     const data = noiseBuf.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    applyVolumes()
+    let lp = 0
+    for (let i = 0; i < data.length; i++) {
+      const raw = Math.random() * 2 - 1
+      lp = 0.55 * lp + 0.45 * raw
+      data[i] = Math.max(-0.95, Math.min(0.95, lp * 1.45))
+    }
+    applyVolumes(true)
     if (!held && c.state !== 'running') void Promise.resolve(c.resume()).catch(() => {})
     if (wantedArena) setArena(wantedArena)
   }
 
-  // ───────────── Charge continue ─────────────
+  // ───────────── Charge continue (Terre grave/terreuse vs Eau fluide/résonante) ─────────────
   function startLoop(p: PlayerId): ChargeLoop {
     const c = ctx!
     const res: Resource = { end: Infinity, nodes: [], sources: [], priority: true }
@@ -271,10 +347,11 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     const fifth = c.createGain()
     fifth.gain.value = 0
     const fifthOsc = c.createOscillator()
-    fifthOsc.type = 'triangle'
+    fifthOsc.type = p === 0 ? 'triangle' : 'sine'
     const filter = c.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.frequency.value = 500
+    filter.type = p === 0 ? 'lowpass' : 'bandpass'
+    filter.frequency.value = p === 0 ? 260 : 720
+    filter.Q.value = p === 0 ? 2.0 : 2.2
     const gain = c.createGain()
     gain.gain.value = 0
     res.nodes.push(osc, fifthOsc, fifth, filter, gain)
@@ -304,11 +381,11 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     if (hard) return kill(l.res)
     const t = now()
     l.gain.gain.cancelScheduledValues(t)
-    l.gain.gain.setTargetAtTime(0, t, 0.025)
-    l.res.end = t + 0.2
+    l.gain.gain.setTargetAtTime(0, t, 0.015)
+    l.res.end = t + 0.16
     for (const s of l.res.sources) {
       s.onended = () => release(l.res)
-      s.stop(t + 0.15)
+      s.stop(t + 0.14)
     }
   }
 
@@ -319,14 +396,23 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     const loop = (loops[p] ??= startLoop(p))
     const t = now()
     const power = clamp01(ps.power)
-    const f = 95 * Math.pow(2, power * 2.2)
+    const f = 95 * Math.pow(2, power * 2.1)
     const warn = ps.phaseDurationMs > 0 ? clamp01((ps.phaseMs / ps.phaseDurationMs - 0.75) / 0.25) : 0
     loop.osc.frequency.setTargetAtTime(f, t, 0.03)
     loop.fifthOsc.frequency.setTargetAtTime(f * 1.5, t, 0.03)
-    loop.osc.detune.setTargetAtTime(Math.sin(t * 45) * warn * 80, t, 0.01)
-    loop.filter.frequency.setTargetAtTime(350 + power * 3200, t, 0.04)
     loop.fifth.gain.setTargetAtTime(ps.echoArmed ? 0.7 : 0, t, 0.03)
-    loop.gain.gain.setTargetAtTime(0.04 + 0.1 * power, t, 0.03)
+    if (p === 0) {
+      // Terre : passe-bas chaud et grave
+      loop.osc.detune.setTargetAtTime(Math.sin(t * 42) * warn * 75, t, 0.01)
+      loop.filter.frequency.setTargetAtTime(220 + power * 1150, t, 0.04)
+      loop.gain.gain.setTargetAtTime(0.05 + 0.1 * power, t, 0.03)
+    } else {
+      // Eau : passe-bande résonant fluide avec ondulation
+      const ripple = Math.sin(t * 14) * (110 + 220 * power)
+      loop.osc.detune.setTargetAtTime(Math.sin(t * 50) * warn * 85 + Math.sin(t * 11) * 18, t, 0.01)
+      loop.filter.frequency.setTargetAtTime(Math.max(420, 680 + power * 2400 + ripple), t, 0.03)
+      loop.gain.gain.setTargetAtTime(0.11 + 0.22 * power, t, 0.03)
+    }
   }
 
   // ───────────── Tic-tac d'écho ─────────────
@@ -340,13 +426,166 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     if (t < nextTick) return
     const frac = clamp01(e.remainingMs / Math.max(1, e.totalMs))
     const urgency = 1 - frac
-    const base = (tickParity ? 1050 : 1500) * (e.reversed ? 1.25 : 1) * (1 + urgency * 0.5)
-    tone({ type: 'square', f0: base, f1: base * 0.8, dur: 0.035, gain: 0.07 + urgency * 0.08, lp: 3500 })
+    const base = (tickParity ? 980 : 1420) * (e.reversed ? 1.22 : 1) * (1 + urgency * 0.45)
+    tone({ type: 'square', f0: base, f1: base * 0.82, dur: 0.038, gain: 0.08 + urgency * 0.07, lp: 2800, attack: 0.004 })
     tickParity ^= 1
-    nextTick = t + 0.07 + 0.36 * frac
+    nextTick = t + 0.075 + 0.34 * frac
   }
 
-  // ───────────── Ambiance ─────────────
+  // ───────────── Montée musicale (fin de manche serrée & prolongation) ─────────────
+  function updateTension(state: GameState) {
+    const closeEnd =
+      state.phase === 'playing' &&
+      !state.paused &&
+      !silent() &&
+      (state.overtime ||
+        (state.roundRemainingMs > 0 &&
+          state.roundRemainingMs <= 6000 &&
+          Math.abs(state.core.position) <= (tensionActive ? 0.55 : 0.45)))
+
+    if (!closeEnd) {
+      tensionActive = false
+      nextTension = 0
+      tensionStep = 0
+      return
+    }
+    tensionActive = true
+    const t = now()
+    if (t < nextTension) return
+
+    const totalWindow = 6000
+    const progress = clamp01(1 - state.roundRemainingMs / totalWindow)
+    const idx = Math.min(TENSION_SCALE.length - 1, Math.floor(progress * 3) + (tensionStep % 4))
+    const baseFreq = TENSION_SCALE[idx]! * (state.overtime ? 1.122 : 1) // +2 demi-tons en prolongation
+    const level = (state.overtime ? 0.085 : 0.06) + progress * 0.05
+
+    // Impulsion harmonique ascendante originale (sans jamais couvrir les actions)
+    tone({ type: 'triangle', f0: baseFreq, dur: 0.16, gain: level, attack: 0.012, lp: 2200 })
+    if (tensionStep % 2 === 0) {
+      tone({ type: 'sine', f0: baseFreq * 0.5, dur: 0.2, gain: level * 0.85, attack: 0.015 })
+    }
+    if (state.overtime && tensionStep % 4 === 3) {
+      tone({ type: 'sine', f0: baseFreq * 1.5, at: 0.04, dur: 0.18, gain: level * 0.65, attack: 0.012 })
+    }
+
+    tensionStep++
+    const interval = state.overtime ? 0.30 - progress * 0.12 : 0.40 - progress * 0.15
+    nextTension = t + Math.max(0.16, interval)
+  }
+
+  // ───────────── Voix des champions (Terre = 0, Eau = 1) ─────────────
+  /** Souffle de trompe stylisé + corps terreux de Terre. */
+  function voiceTerrePush(w: number, pan: number) {
+    // Impact grave terreux (sine avec descente exponentielle)
+    tone({ type: 'sine', f0: 135 + 36 * (1 - w), f1: 42, dur: 0.12 + 0.3 * w, gain: 0.22 + 0.24 * w, attack: 0.008, pan })
+    // Souffle de trompe stylisé : cuivré chaud filtré
+    tone({
+      type: 'sawtooth',
+      f0: 110 + 32 * w,
+      f1: 168 + 72 * w,
+      at: 0.01,
+      dur: 0.14 + 0.24 * w,
+      gain: 0.11 + 0.13 * w,
+      attack: 0.022,
+      lp: 680 + 620 * w,
+      q: 2.2,
+      pan,
+    })
+    // Grondement de terre sèche
+    noise({ filter: 'lowpass', f0: 640 + 320 * w, f1: 140, q: 1.2, dur: 0.09 + 0.2 * w, gain: 0.11 + 0.18 * w, pan })
+    if (w > 0.65) {
+      tone({ type: 'sine', f0: 60, f1: 34, dur: 0.46, gain: 0.24 * w, attack: 0.012, pan })
+    }
+  }
+
+  /** Gargouillis + résonance liquide d'Eau. */
+  function voiceEauPush(w: number, pan: number) {
+    // Impulsion fluide élastique (sine avec descente exponentielle)
+    tone({ type: 'sine', f0: 270 + 60 * (1 - w), f1: 128, dur: 0.12 + 0.26 * w, gain: 0.16 + 0.17 * w, attack: 0.008, pan })
+    // Gargouillis : bulles ascendantes rapides étagées sur toute la durée
+    tone({ type: 'sine', f0: 380, f1: 860 + 280 * w, at: 0.01, dur: 0.1 + 0.08 * w, gain: 0.19 + 0.12 * w, attack: 0.007, pan })
+    tone({ type: 'triangle', f0: 560, f1: 1240 + 360 * w, at: 0.06, dur: 0.11 + 0.1 * w, gain: 0.16 + 0.12 * w, attack: 0.007, lp: 3000, pan })
+    // Résonance liquide filtrée
+    noise({ filter: 'bandpass', f0: 800, f1: 2400 + 600 * w, q: 3.4, dur: 0.12 + 0.24 * w, gain: 0.19 + 0.22 * w, pan })
+    if (w > 0.65) {
+      tone({ type: 'sine', f0: 150, f1: 92, dur: 0.38, gain: 0.16 * w, attack: 0.012, pan })
+      tone({ type: 'sine', f0: 740, f1: 1580, at: 0.13, dur: 0.18, gain: 0.18 * w, attack: 0.008, pan })
+      tone({ type: 'sine', f0: 520, f1: 1180, at: 0.22, dur: 0.16, gain: 0.14 * w, attack: 0.008, pan })
+    }
+  }
+
+  function voiceOverload(p: PlayerId) {
+    const pan = playerPan(p)
+    if (p === 0) {
+      // Terre : trompe qui s'étouffe + éboulement grave terreux
+      tone({ type: 'sawtooth', f0: 205, f1: 62, dur: 0.52, gain: 0.22, attack: 0.015, lp: 780, q: 2.0, pan })
+      tone({ type: 'triangle', f0: 96, f1: 44, dur: 0.48, gain: 0.2, attack: 0.012, lp: 340, pan })
+      noise({ filter: 'bandpass', f0: 460, f1: 140, q: 1.6, dur: 0.48, gain: 0.26, attack: 0.016, pan })
+      noise({ filter: 'bandpass', f0: 900, f1: 260, q: 1.8, at: 0.11, dur: 0.14, gain: 0.14, attack: 0.01, pan })
+    } else {
+      // Eau : gargouillis pressurisés descendants + éclaboussure liquide
+      tone({ type: 'sine', f0: 940, f1: 380, dur: 0.14, gain: 0.25, attack: 0.008, pan })
+      tone({ type: 'sine', f0: 760, f1: 270, at: 0.09, dur: 0.17, gain: 0.24, attack: 0.008, pan })
+      tone({ type: 'triangle', f0: 540, f1: 185, at: 0.19, dur: 0.3, gain: 0.24, attack: 0.01, lp: 1900, pan })
+      noise({ filter: 'bandpass', f0: 2100, f1: 520, q: 3.4, dur: 0.46, gain: 0.28, attack: 0.014, pan })
+    }
+  }
+
+  /** Soupir de défaite discret du champion perdant (joué du côté du perdant). */
+  function voiceDefeatSigh(loser: PlayerId, at: number) {
+    const pan = playerPan(loser) * 0.75
+    if (loser === 0) {
+      // Défaite Terre : souffle de trompe qui retombe dans le grave
+      tone({ type: 'sawtooth', f0: 174, f1: 86, at, dur: 0.42, gain: 0.11, attack: 0.03, lp: 460, q: 1.8, pan, priority: true })
+      noise({ filter: 'lowpass', f0: 360, f1: 120, at, dur: 0.3, gain: 0.08, attack: 0.025, pan, priority: true })
+    } else {
+      // Défaite Eau : bulles descendantes qui se vident
+      tone({ type: 'sine', f0: 680, f1: 250, at, dur: 0.26, gain: 0.1, attack: 0.015, pan, priority: true })
+      tone({ type: 'sine', f0: 460, f1: 195, at: at + 0.12, dur: 0.28, gain: 0.08, attack: 0.015, pan, priority: true })
+      noise({ filter: 'bandpass', f0: 1350, f1: 420, q: 3.0, at, dur: 0.28, gain: 0.07, attack: 0.02, pan, priority: true })
+    }
+  }
+
+  /** Victoire de manche ou de match selon le champion gagnant (avec soupir discret du perdant). */
+  function voiceVictory(winner: PlayerId, fullMatch: boolean, edgeReason = false) {
+    const loser: PlayerId = winner === 0 ? 1 : 0
+    const pan = playerPan(winner) * (fullMatch ? 0.45 : 0.55)
+    if (winner === 0) {
+      // Victoire Terre : appel de trompe stylisé grave et chaleureux (tous les sawtooth terminés < 0.85 s)
+      const notes = fullMatch ? [146.83, 185.0, 220.0, 293.66] : [146.83, 220.0, 293.66]
+      const step = fullMatch ? 0.12 : 0.11
+      const dur = fullMatch ? 0.4 : 0.34
+      notes.forEach((f, i) => {
+        tone({ type: 'sawtooth', f0: f, at: i * step, dur, gain: 0.16, attack: 0.022, lp: 1050, q: 1.8, pan, priority: true })
+        tone({ type: 'triangle', f0: f * 0.5, at: i * step, dur: dur * 0.9, gain: 0.15, attack: 0.02, lp: 420, pan, priority: true })
+      })
+      if (fullMatch) {
+        tone({ type: 'triangle', f0: 293.66, at: 0.48, dur: 0.95, gain: 0.2, attack: 0.04, lp: 1100, priority: true })
+        tone({ type: 'triangle', f0: 146.83, at: 0.48, dur: 1.0, gain: 0.2, attack: 0.03, lp: 500, priority: true })
+        tone({ type: 'sine', f0: 73.42, at: 0.48, dur: 1.0, gain: 0.24, attack: 0.03, priority: true })
+      }
+      if (edgeReason) noise({ filter: 'lowpass', f0: 900, f1: 150, dur: 0.36, gain: 0.16, pan, priority: true })
+    } else {
+      // Victoire Eau : cascade liquide brillante et bulles harmoniques
+      const notes = fullMatch ? [329.63, 440.0, 587.33, 783.99, 987.77] : [392.0, 523.25, 783.99]
+      const step = fullMatch ? 0.1 : 0.095
+      const dur = fullMatch ? 0.5 : 0.34
+      notes.forEach((f, i) => {
+        tone({ type: 'sine', f0: f * 0.92, f1: f, at: i * step, dur, gain: 0.23, attack: 0.012, pan, priority: true })
+        tone({ type: 'triangle', f0: f * 1.5, at: i * step + 0.02, dur: dur * 0.78, gain: 0.12, attack: 0.012, lp: 3400, pan, priority: true })
+      })
+      // Éclat liquide ascendant
+      noise({ filter: 'bandpass', f0: 1100, f1: 3000, q: 3.0, at: 0.04, dur: fullMatch ? 0.75 : 0.38, gain: 0.2, pan, priority: true })
+      if (fullMatch) {
+        tone({ type: 'sine', f0: 659.25, at: 0.5, dur: 0.95, gain: 0.2, attack: 0.03, priority: true })
+        tone({ type: 'sine', f0: 987.77, at: 0.5, dur: 0.95, gain: 0.17, attack: 0.03, priority: true })
+        tone({ type: 'sine', f0: 1318.5, at: 0.56, dur: 0.85, gain: 0.11, attack: 0.03, priority: true })
+      }
+    }
+    voiceDefeatSigh(loser, fullMatch ? 0.06 : 0.04)
+  }
+
+  // ───────────── Ambiances (3 identités nettement distinctes) ─────────────
   function buildAmbience(id: ArenaId): Ambience {
     const c = ctx!
     const res: Resource = { end: Infinity, nodes: [], sources: [], priority: true }
@@ -354,6 +593,7 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     group.gain.value = 0
     group.connect(ambBus)
     res.nodes.push(group)
+
     const layer = (type: BiquadFilterType, freq: number, q: number, level: number, lfoRate = 0, lfoDepth = 0) => {
       const src = c.createBufferSource()
       src.buffer = noiseBuf
@@ -369,7 +609,7 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       g.connect(group)
       res.nodes.push(src, f, g)
       res.sources.push(src)
-      src.start(now(), Math.random())
+      src.start(now(), Math.random() * 0.5)
       if (lfoRate > 0) {
         const lfo = c.createOscillator()
         lfo.frequency.value = lfoRate
@@ -382,8 +622,10 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
         res.sources.push(lfo)
       }
     }
-    const drone = (freq: number, level: number) => {
+
+    const drone = (freq: number, level: number, type: OscillatorType = 'sine', lfoRate = 0, lfoDepth = 0) => {
       const o = c.createOscillator()
+      o.type = type
       o.frequency.value = freq
       const g = c.createGain()
       g.gain.value = level
@@ -392,48 +634,74 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       o.start(now())
       res.nodes.push(o, g)
       res.sources.push(o)
+      if (lfoRate > 0) {
+        const lfo = c.createOscillator()
+        lfo.frequency.value = lfoRate
+        const depth = c.createGain()
+        depth.gain.value = level * lfoDepth
+        lfo.connect(depth)
+        depth.connect(g.gain)
+        lfo.start(now())
+        res.nodes.push(lfo, depth)
+        res.sources.push(lfo)
+      }
     }
+
     if (id === 'vonkoro') {
-      layer('bandpass', 520, 0.7, 0.35, 0.17, 0.6) // clapotis de la rive
-      layer('highpass', 5200, 0.5, 0.025) // souffle des insectes
+      // Vonkoro (Volta Noire, saison sèche) : clapotis clairs + brise chaude + chœur d'insectes aigus
+      layer('bandpass', 720, 1.1, 0.32, 0.24, 0.55)
+      layer('bandpass', 2400, 1.2, 0.18, 0.13, 0.45)
+      layer('bandpass', 4300, 2.8, 0.14, 3.2, 0.5)
     } else if (id === 'bassam') {
-      layer('bandpass', 380, 0.9, 0.4, 0.07, 0.7) // vent sur la lagune
-      layer('bandpass', 1300, 9, 0.05, 0.11, 0.9) // sifflement
-      drone(55, 0.06)
+      // Grand-Bassam (front de lagune/océan au couchant) : houle ample + écume rythmée + brise marine
+      layer('lowpass', 300, 0.7, 0.34, 0.14, 0.65)
+      layer('bandpass', 880, 1.1, 0.38, 0.14, 0.72)
+      layer('bandpass', 1650, 2.6, 0.11, 0.09, 0.7)
     } else {
-      drone(82, 0.05) // bourdonnement de la ville
-      drone(82.8, 0.05)
-      layer('lowpass', 260, 0.5, 0.18, 0.05, 0.4) // circulation lointaine
+      // Lagune Ébrié (nuit face au Plateau) : bourdonnement électrique urbain grave + reflet nocturne harmonique
+      drone(73.42, 0.12, 'sine')
+      drone(73.95, 0.11, 'sine')
+      drone(110.0, 0.055, 'triangle', 0.07, 0.35)
+      drone(293.66, 0.022, 'sine', 0.09, 0.5)
+      layer('lowpass', 210, 0.6, 0.16, 0.05, 0.35)
     }
-    return { id, gain: group, res, nextSpark: now() + 1.5 }
+    return { id, gain: group, res, nextSpark: now() + 0.9 }
   }
 
   function spark(a: Ambience) {
     const r = Math.random()
+    const pan = (r - 0.5) * 1.1
     if (a.id === 'vonkoro') {
-      const f = 3600 + r * 1700
-      for (let i = 0; i < 3; i++) tone({ type: 'sine', f0: f, f1: f * 1.05, at: i * 0.07, dur: 0.03, gain: 0.05, bus: 'amb' })
-      a.nextSpark = now() + 0.6 + Math.random() * 2
+      // Stridulations sèches d'insectes de rive
+      const f = 3400 + r * 1400
+      for (let i = 0; i < 3; i++) {
+        tone({ type: 'sine', f0: f, f1: f * 1.04, at: i * 0.065, dur: 0.032, gain: 0.075, attack: 0.005, pan, bus: 'amb' })
+      }
+      a.nextSpark = now() + 0.7 + Math.random() * 1.8
     } else if (a.id === 'bassam') {
-      const f = 700 + r * 500
-      tone({ type: 'sine', f0: f, f1: f * 0.65, dur: 0.09, gain: 0.05, bus: 'amb' })
-      a.nextSpark = now() + 1.5 + Math.random() * 4
+      // Souffle de brise marine & clapot d'écume
+      const f = 680 + r * 380
+      tone({ type: 'sine', f0: f, f1: f * 0.72, dur: 0.18, gain: 0.07, attack: 0.025, pan, bus: 'amb' })
+      noise({ filter: 'bandpass', f0: 1400, f1: 720, q: 2.0, dur: 0.35, gain: 0.08, attack: 0.04, pan, bus: 'amb' })
+      a.nextSpark = now() + 1.3 + Math.random() * 2.4
     } else {
-      const f = r < 0.5 ? 392 : 311
-      tone({ type: 'sine', f0: f, dur: 1.4, gain: 0.04, attack: 0.08, bus: 'amb' })
-      tone({ type: 'sine', f0: f * 3, dur: 0.7, gain: 0.012, attack: 0.05, bus: 'amb' })
-      a.nextSpark = now() + 4 + Math.random() * 5
+      // Reflet harmonique lointain de la lagune nocturne
+      const f = r < 0.5 ? 440 : 329.63
+      tone({ type: 'sine', f0: f, dur: 1.1, gain: 0.06, attack: 0.09, pan, bus: 'amb' })
+      tone({ type: 'sine', f0: f * 1.5, at: 0.06, dur: 0.85, gain: 0.03, attack: 0.08, pan, bus: 'amb' })
+      a.nextSpark = now() + 2.2 + Math.random() * 3.0
     }
   }
 
   function retireAmbience(a: Ambience) {
     const t = now()
-    a.gain.gain.setTargetAtTime(0, t, 0.35)
-    a.res.end = t + 2.2
+    a.gain.gain.setTargetAtTime(0, t, 0.3)
+    a.gain.gain.linearRampToValueAtTime(0, t + 1.85)
+    a.res.end = t + 2.0
     for (const s of a.res.sources) {
       s.onended = null
       try {
-        s.stop(t + 2)
+        s.stop(t + 1.9)
       } catch {
         /* déjà arrêtée */
       }
@@ -448,12 +716,12 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     if (ambience) retireAmbience(ambience)
     ambience = buildAmbience(id)
     retiring.add(ambience.res)
-    ambience.gain.gain.setTargetAtTime(1, now(), 0.6)
+    ambience.gain.gain.setTargetAtTime(1, now(), 0.5)
   }
 
   // ───────────── Événements ─────────────
   const arpeggio = (notes: number[], step: number, dur: number, gain: number, pan?: number, priority = false) =>
-    notes.forEach((f, i) => tone({ type: 'triangle', f0: f, at: i * step, dur, gain, pan, priority, attack: 0.008 }))
+    notes.forEach((f, i) => tone({ type: 'triangle', f0: f, at: i * step, dur, gain, pan, priority, attack: 0.01, lp: 3600 }))
 
   function onEvent(e: GameEvent) {
     if (!ctx) return
@@ -462,6 +730,8 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
         stopLoop(0)
         stopLoop(1)
         nextTick = 0
+        nextTension = 0
+        tensionActive = false
         return
       case 'charge-cancel':
       case 'push':
@@ -469,10 +739,13 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       case 'feint':
         stopLoop(e.player)
         break
+      case 'round-over':
       case 'match-over':
         stopLoop(0)
         stopLoop(1)
         nextTick = 0
+        nextTension = 0
+        tensionActive = false
         break
       default:
         break
@@ -480,124 +753,141 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
     if (silent()) return
     switch (e.type) {
       case 'countdown': {
-        const f = 440 * Math.pow(2, ((3 - e.value) * 2) / 12)
-        tone({ type: 'sine', f0: f, dur: 0.16, gain: 0.24, attack: 0.008 })
-        tone({ type: 'triangle', f0: f / 2, dur: 0.14, gain: 0.1 })
+        const f = 392 * Math.pow(2, ((3 - e.value) * 2) / 12)
+        tone({ type: 'sine', f0: f, dur: 0.18, gain: 0.24, attack: 0.008 })
+        tone({ type: 'triangle', f0: f * 0.5, dur: 0.16, gain: 0.12, attack: 0.008, lp: 1200 })
         break
       }
       case 'round-start':
-        tone({ type: 'sawtooth', f0: 330, f1: 660, dur: 0.4, gain: 0.16, lp: 3000 })
-        tone({ type: 'square', f0: 495, f1: 990, dur: 0.4, gain: 0.07, lp: 3500 })
-        tone({ type: 'sine', f0: 1320, at: 0.15, dur: 0.35, gain: 0.12 })
-        noise({ filter: 'highpass', f0: 800, f1: 6000, dur: 0.35, gain: 0.12 })
+        tone({ type: 'sawtooth', f0: 293.66, f1: 587.33, dur: 0.42, gain: 0.16, attack: 0.014, lp: 2400 })
+        tone({ type: 'triangle', f0: 440, f1: 880, dur: 0.4, gain: 0.12, attack: 0.014, lp: 3200 })
+        tone({ type: 'sine', f0: 1174.66, at: 0.14, dur: 0.34, gain: 0.13, attack: 0.012 })
+        noise({ filter: 'bandpass', f0: 900, f1: 3600, q: 1.4, dur: 0.34, gain: 0.14 })
         break
-      case 'charge-start':
-        tone({ type: 'triangle', f0: 300, dur: 0.04, gain: 0.06, pan: playerPan(e.player) })
+      case 'charge-start': {
+        const pan = playerPan(e.player)
+        if (e.player === 0) {
+          tone({ type: 'triangle', f0: 190, f1: 260, dur: 0.065, gain: 0.18, attack: 0.006, lp: 900, pan })
+        } else {
+          tone({ type: 'sine', f0: 440, f1: 640, dur: 0.065, gain: 0.18, attack: 0.006, pan })
+        }
         break
-      case 'charge-cancel':
-        tone({ type: 'sine', f0: 400, f1: 200, dur: 0.08, gain: 0.08, pan: playerPan(e.player) })
+      }
+      case 'charge-cancel': {
+        const pan = playerPan(e.player)
+        if (e.player === 0) {
+          tone({ type: 'triangle', f0: 280, f1: 140, dur: 0.11, gain: 0.16, attack: 0.006, lp: 800, pan })
+        } else {
+          tone({ type: 'sine', f0: 520, f1: 280, dur: 0.11, gain: 0.16, attack: 0.006, pan })
+        }
         break
+      }
       case 'echo-armed': {
         const pan = playerPan(e.player)
-        tone({ type: 'sine', f0: 988, dur: 0.18, gain: 0.18, pan })
-        tone({ type: 'sine', f0: 1480, at: 0.07, dur: 0.22, gain: 0.14, pan })
+        const root = e.player === 0 ? 880 : 1046.5
+        tone({ type: 'sine', f0: root, dur: 0.19, gain: 0.2, attack: 0.008, pan })
+        tone({ type: 'sine', f0: root * 1.5, at: 0.065, dur: 0.24, gain: 0.16, attack: 0.008, pan })
         break
       }
       case 'push': {
         const w = clamp01(e.power)
         const pan = playerPan(e.player)
-        tone({ type: 'sine', f0: 160 + 60 * (1 - w), f1: 45, dur: 0.1 + 0.3 * w, gain: 0.28 + 0.5 * w, pan })
-        noise({ filter: 'lowpass', f0: 1800, f1: 200, dur: 0.06 + 0.18 * w, gain: 0.1 + 0.3 * w, pan })
-        if (w > 0.7) tone({ type: 'sine', f0: 62, f1: 35, dur: 0.5, gain: 0.4 * w, pan })
+        if (e.player === 0) voiceTerrePush(w, pan)
+        else voiceEauPush(w, pan)
         break
       }
-      case 'overload': {
-        const pan = playerPan(e.player)
-        tone({ type: 'sawtooth', f0: 260, f1: 55, dur: 0.55, gain: 0.22, lp: 1500, pan })
-        tone({ type: 'square', f0: 90, f1: 40, dur: 0.5, gain: 0.12, lp: 400, pan })
-        noise({ filter: 'bandpass', f0: 3000, f1: 400, q: 2, dur: 0.5, gain: 0.22, pan })
-        for (let i = 0; i < 3; i++) noise({ filter: 'highpass', f0: 2500, at: i * 0.08 + 0.02, dur: 0.04, gain: 0.15, pan })
+      case 'overload':
+        voiceOverload(e.player)
         break
-      }
       case 'feint': {
         const pan = playerPan(e.player)
-        tone({ type: 'triangle', f0: 700, f1: 1500, dur: 0.07, gain: 0.12, pan })
-        tone({ type: 'triangle', f0: 1500, f1: 500, at: 0.07, dur: 0.09, gain: 0.1, pan })
-        noise({ filter: 'highpass', f0: 5000, dur: 0.08, gain: 0.05, pan })
+        tone({ type: 'triangle', f0: 660, f1: 1380, dur: 0.075, gain: 0.18, attack: 0.006, lp: 3000, pan })
+        tone({ type: 'triangle', f0: 1380, f1: 480, at: 0.07, dur: 0.1, gain: 0.16, attack: 0.006, lp: 2400, pan })
+        noise({ filter: 'bandpass', f0: 2800, f1: 1400, q: 2.0, dur: 0.09, gain: 0.08, pan })
         break
       }
       case 'parry-start': {
         const pan = playerPan(e.player)
-        tone({ type: 'sine', f0: 1250, dur: 0.35, gain: 0.16, pan })
-        tone({ type: 'sine', f0: 1870, dur: 0.3, gain: 0.1, pan })
-        tone({ type: 'triangle', f0: 2790, dur: 0.2, gain: 0.07, pan })
-        noise({ filter: 'highpass', f0: 4000, dur: 0.04, gain: 0.2, pan })
+        tone({ type: 'sine', f0: 1180, dur: 0.34, gain: 0.18, attack: 0.006, pan })
+        tone({ type: 'sine', f0: 1770, dur: 0.28, gain: 0.12, attack: 0.006, pan })
+        tone({ type: 'triangle', f0: 2560, dur: 0.18, gain: 0.08, attack: 0.006, lp: 4500, pan })
+        noise({ filter: 'bandpass', f0: 3600, f1: 2200, q: 2.0, dur: 0.055, gain: 0.14, attack: 0.005, pan })
         break
       }
       case 'parry-miss': {
         const pan = playerPan(e.player)
-        tone({ type: 'sine', f0: 220, f1: 70, dur: 0.3, gain: 0.3, pan })
-        tone({ type: 'triangle', f0: 330, f1: 110, dur: 0.22, gain: 0.12, lp: 900, pan })
-        noise({ filter: 'lowpass', f0: 400, dur: 0.12, gain: 0.15, pan })
+        tone({ type: 'sine', f0: 230, f1: 78, dur: 0.28, gain: 0.28, attack: 0.008, pan })
+        tone({ type: 'triangle', f0: 345, f1: 118, dur: 0.22, gain: 0.14, attack: 0.008, lp: 850, pan })
+        noise({ filter: 'lowpass', f0: 440, dur: 0.14, gain: 0.14, pan })
         break
       }
       case 'echo-scheduled': {
         const pan = playerPan(e.player)
-        tone({ type: 'sine', f0: 400, f1: 900, dur: 0.25, gain: 0.14, pan })
-        tone({ type: 'sine', f0: 900, at: 0.22, dur: 0.3, gain: 0.08, pan })
-        tone({ type: 'sine', f0: 900, at: 0.42, dur: 0.3, gain: 0.04, pan })
+        const base = e.player === 0 ? 392 : 493.88
+        tone({ type: 'sine', f0: base, f1: base * 2, dur: 0.24, gain: 0.22, attack: 0.008, pan })
+        tone({ type: 'sine', f0: base * 2, at: 0.2, dur: 0.28, gain: 0.15, attack: 0.008, pan })
+        tone({ type: 'sine', f0: base * 2, at: 0.4, dur: 0.3, gain: 0.09, attack: 0.01, pan })
         break
       }
-      case 'echo-refused':
-        tone({ type: 'square', f0: 150, dur: 0.06, gain: 0.08, lp: 600, pan: playerPan(e.player) })
+      case 'echo-refused': {
+        const pan = playerPan(e.player)
+        tone({ type: 'square', f0: 185, dur: 0.065, gain: 0.18, attack: 0.006, lp: 720, pan })
+        tone({ type: 'square', f0: 145, at: 0.065, dur: 0.08, gain: 0.16, attack: 0.006, lp: 620, pan })
         break
+      }
       case 'echo-fired': {
         const pan = e.dir * 0.5
         const w = clamp01(e.power)
-        noise({ filter: 'bandpass', f0: 300, f1: 2500, q: 1.2, dur: 0.45, gain: 0.2 + 0.2 * w, pan })
-        tone({ type: 'sine', f0: 180, f1: 40, dur: 0.5, gain: 0.25 + 0.3 * w, pan })
-        tone({ type: 'sawtooth', f0: 400, f1: 1200, dur: 0.3, gain: 0.07, lp: 2500, pan })
+        noise({ filter: 'bandpass', f0: 360, f1: 2400, q: 1.5, dur: 0.42, gain: 0.2 + 0.18 * w, pan })
+        tone({ type: 'sine', f0: 185, f1: 44, dur: 0.48, gain: 0.24 + 0.26 * w, attack: 0.008, pan })
+        tone({ type: 'sawtooth', f0: 380, f1: 1120, dur: 0.28, gain: 0.09, attack: 0.01, lp: 2200, pan })
         break
       }
       case 'echo-reversed': {
-        // Le son le plus gratifiant : arpège ascendant, scintillement, grave profond.
-        const pan = e.dir * 0.3
-        tone({ type: 'sine', f0: 110, f1: 50, dur: 0.6, gain: 0.5, priority: true })
-        tone({ type: 'sawtooth', f0: 200, f1: 800, dur: 0.3, gain: 0.08, lp: 2500, priority: true, pan })
-        arpeggio([523.25, 659.25, 783.99, 1046.5], 0.07, 0.4, 0.2, pan, true)
-        tone({ type: 'sine', f0: 2093, at: 0.14, dur: 0.3, gain: 0.07, priority: true, pan })
-        tone({ type: 'sine', f0: 3136, at: 0.21, dur: 0.3, gain: 0.05, priority: true, pan })
-        noise({ filter: 'highpass', f0: 6000, at: 0.25, dur: 0.9, gain: 0.1, priority: true })
+        // Le son le plus gratifiant : impact profond, renversement lumineux, arpège triomphant et signature du champion.
+        const pan = e.dir * 0.32
+        tone({ type: 'sine', f0: 132, f1: 44, dur: 0.72, gain: 0.56, attack: 0.007, priority: true })
+        tone({ type: 'sine', f0: 1320, f1: 2480, dur: 0.12, gain: 0.22, attack: 0.005, pan })
+        tone({ type: 'sawtooth', f0: 220, f1: 880, at: 0.015, dur: 0.36, gain: 0.13, attack: 0.012, lp: 2600, pan })
+        arpeggio([349.23, 440.0, 523.25, 698.46], 0.062, 0.58, 0.27, pan, true)
+        tone({ type: 'sine', f0: 1046.5, at: 0.2, dur: 0.72, gain: 0.21, attack: 0.015, pan: -pan * 0.6 })
+        tone({ type: 'sine', f0: 1396.91, at: 0.26, dur: 0.76, gain: 0.17, attack: 0.018, pan })
+        noise({ filter: 'bandpass', f0: 1600, f1: 4200, q: 1.8, at: 0.08, dur: 0.82, gain: 0.17, attack: 0.025 })
+        // Couleur du champion qui réussit le renversement
+        if (e.player === 0) {
+          tone({ type: 'sawtooth', f0: 174.61, f1: 261.63, at: 0.04, dur: 0.42, gain: 0.15, attack: 0.02, lp: 960, pan })
+        } else {
+          tone({ type: 'sine', f0: 587.33, f1: 1174.66, at: 0.05, dur: 0.26, gain: 0.17, attack: 0.01, pan })
+        }
         break
       }
       case 'echo-dissipated':
-        tone({ type: 'sine', f0: 800, f1: 180, dur: 0.35, gain: 0.14, lp: 1200, pan: playerPan(e.player) })
-        noise({ filter: 'lowpass', f0: 900, f1: 200, dur: 0.3, gain: 0.06 })
+        tone({ type: 'sine', f0: 760, f1: 200, dur: 0.34, gain: 0.18, attack: 0.008, lp: 1400, pan: playerPan(e.player) })
+        noise({ filter: 'bandpass', f0: 1100, f1: 280, q: 1.6, dur: 0.3, gain: 0.1, pan: playerPan(e.player) })
         break
       case 'overtime':
-        tone({ type: 'square', f0: 880, dur: 0.08, gain: 0.1, lp: 3000 })
-        tone({ type: 'square', f0: 880, at: 0.14, dur: 0.08, gain: 0.1, lp: 3000 })
+        tone({ type: 'triangle', f0: 587.33, dur: 0.11, gain: 0.22, attack: 0.007, lp: 2600 })
+        tone({ type: 'sawtooth', f0: 293.66, dur: 0.12, gain: 0.12, attack: 0.008, lp: 1200 })
+        tone({ type: 'triangle', f0: 880, at: 0.13, dur: 0.22, gain: 0.24, attack: 0.008, lp: 3200 })
+        tone({ type: 'sine', f0: 440, at: 0.13, dur: 0.26, gain: 0.16, attack: 0.01 })
         break
       case 'round-over': {
         if (e.winner === null) {
-          tone({ type: 'sine', f0: 392, dur: 0.3, gain: 0.15 })
-          tone({ type: 'sine', f0: 330, at: 0.25, dur: 0.4, gain: 0.15 })
+          tone({ type: 'triangle', f0: 392, dur: 0.28, gain: 0.18, attack: 0.012, lp: 1800 })
+          tone({ type: 'triangle', f0: 349.23, at: 0.22, dur: 0.38, gain: 0.18, attack: 0.012, lp: 1600 })
         } else {
-          arpeggio([523.25, 659.25, 783.99], 0.1, 0.3, 0.2, playerPan(e.winner), true)
-          if (e.reason === 'edge') noise({ filter: 'lowpass', f0: 1500, f1: 150, dur: 0.4, gain: 0.2 })
+          voiceVictory(e.winner, false, e.reason === 'edge')
         }
         break
       }
       case 'match-over': {
         if (e.winner === null) {
-          tone({ type: 'sine', f0: 392, dur: 0.4, gain: 0.16, priority: true })
-          tone({ type: 'sine', f0: 294, at: 0.35, dur: 0.7, gain: 0.16, priority: true })
+          tone({ type: 'triangle', f0: 293.66, dur: 0.36, gain: 0.19, attack: 0.016, lp: 1400, priority: true })
+          tone({ type: 'triangle', f0: 261.63, at: 0.32, dur: 0.42, gain: 0.18, attack: 0.016, lp: 1300, priority: true })
+          tone({ type: 'sine', f0: 220, at: 0.64, dur: 0.65, gain: 0.2, attack: 0.02, priority: true })
+          tone({ type: 'sine', f0: 146.83, at: 0.64, dur: 0.65, gain: 0.15, attack: 0.02, priority: true })
         } else {
-          const pan = playerPan(e.winner) * 0.5
-          arpeggio([523.25, 659.25, 783.99, 1046.5], 0.12, 0.5, 0.22, pan, true)
-          for (const f of [523.25, 659.25, 783.99, 1046.5]) tone({ type: 'sine', f0: f, at: 0.5, dur: 1.0, gain: 0.1, priority: true })
-          tone({ type: 'sine', f0: 130, at: 0.5, dur: 1.0, gain: 0.3, priority: true })
-          noise({ filter: 'highpass', f0: 5000, at: 0.5, dur: 0.8, gain: 0.08, priority: true })
+          voiceVictory(e.winner, true, false)
         }
         break
       }
@@ -608,11 +898,11 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
 
   function ui(sound: 'tap' | 'back' | 'unlock') {
     if (!ctx || silent()) return
-    if (sound === 'tap') tone({ type: 'triangle', f0: 880, dur: 0.04, gain: 0.12 })
-    else if (sound === 'back') tone({ type: 'triangle', f0: 660, f1: 440, dur: 0.07, gain: 0.12 })
+    if (sound === 'tap') tone({ type: 'triangle', f0: 880, dur: 0.048, gain: 0.15, attack: 0.005, lp: 3000 })
+    else if (sound === 'back') tone({ type: 'triangle', f0: 660, f1: 420, dur: 0.08, gain: 0.15, attack: 0.005, lp: 2400 })
     else {
-      tone({ type: 'sine', f0: 523.25, dur: 0.18, gain: 0.14 })
-      tone({ type: 'sine', f0: 783.99, at: 0.08, dur: 0.2, gain: 0.14 })
+      tone({ type: 'sine', f0: 523.25, dur: 0.18, gain: 0.17, attack: 0.008 })
+      tone({ type: 'sine', f0: 783.99, at: 0.08, dur: 0.22, gain: 0.17, attack: 0.008 })
     }
   }
 
@@ -625,6 +915,7 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       updateLoop(0, state)
       updateLoop(1, state)
       updateTick(state)
+      updateTension(state)
       if (ambience && !held && now() >= ambience.nextSpark) spark(ambience)
     },
     setArena,
@@ -641,7 +932,9 @@ export function createAudio(deps: AudioDeps = {}): AudioEngine {
       stopLoop(0, true)
       stopLoop(1, true)
       nextTick = 0
-      for (const v of [...voices]) kill(v)
+      nextTension = 0
+      tensionActive = false
+      for (const v of [...voices, ...fading]) kill(v)
       sweep()
       void Promise.resolve(ctx.suspend()).catch(() => {})
     },

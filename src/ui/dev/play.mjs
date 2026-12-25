@@ -1,4 +1,4 @@
-// Joue le vrai jeu et capture les écrans : node src/ui/dev/play.mjs <dossier> <accueil|menus|reglages|arenes|solo|duel> <LxH> [tactile] [url]
+// Joue le vrai jeu et capture les écrans : node src/ui/dev/play.mjs <dossier> <accueil|menus|reglages|arenes|tutoriel|scores|stand|solo|duel> <LxH> [tactile] [url]
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
@@ -11,6 +11,12 @@ const [width, height] = size.split('x').map(Number)
 const touch = mode === 'tactile'
 const context = await browser.newContext({ viewport: { width, height }, locale: process.env.LANGUE ?? 'fr-FR', hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 })
 const page = await context.newPage()
+if (process.env.SCORES) await page.addInitScript((n) => {
+  if (localStorage.getItem('noyau-volta:save:v1')) return
+  const names = ['Awa', 'Kofi', 'Mariam', '', 'Yao', 'Nadège', 'Ibrahim', 'Adjoua', '', 'Serge']
+  const scores = names.slice(0, n).map((alias, i) => ({ alias, points: [3420, 2890, 2450, 2100, 1980, 1620, 1240, 900, 640, 500][i], mode: ['booth', 'solo', 'duel'][i % 3], at: Date.now() - (i + 1) * 60000 }))
+  localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: {}, progress: { cleared: 4, introSeen: true, helpSeen: true }, scores }))
+}, Number(process.env.SCORES))
 if (process.env.GAGNES) await page.addInitScript((n) => localStorage.getItem('noyau-volta:save:v1') ?? localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: {}, progress: { cleared: n, introSeen: true, helpSeen: true }, scores: [] })), Number(process.env.GAGNES))
 const problems = []
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${m.type()}: ${m.text().slice(0, 300)}`))
@@ -33,10 +39,11 @@ try {
   await wait(1200)
   if (what === 'accueil') await shot('accueil')
   if (what === 'menus') {
-    for (const [n, name] of [['À deux', 'duel'], ['Parcours', 'parcours'], ['Réglages', 'reglages'], ['Crédits', 'credits']]) {
+    for (const [n, name] of [['À deux', 'duel'], ['Parcours', 'parcours'], ['Scores du jour', 'scores'], ['Réglages', 'reglages'], ['Crédits', 'credits']]) {
       await page.getByRole('button', { name: n }).first().click()
       await wait(450)
       await shot(name)
+      if (name === 'reglages') { await page.locator('.sheet .body').evaluate((e) => e.scrollTo(0, e.scrollHeight)); await wait(200); await shot(name + '-bas') }
       await page.keyboard.press('Escape')
       await wait(200)
       if (await page.locator('.sheet').count()) problems.push(`panneau ${name} encore ouvert après Échap`)
@@ -95,7 +102,7 @@ try {
     await page.keyboard.press('Escape'); await wait(250)
     const focus = await page.evaluate(() => document.activeElement?.textContent)
     check('Échap ferme après effacement et rend le focus', (await page.locator('.sheet').count()) === 0 && focus === 'Réglages', focus)
-    await page.locator('.home nav .btn').nth(2).click(); await wait(250)
+    await page.locator('.home nav .btn').last().click(); await wait(250)
     const play = await page.locator('.home .main b').innerText()
     check('bouton de langue de l’accueil', play === 'Play', play)
   }
@@ -115,6 +122,83 @@ try {
       await page.locator('.home').waitFor()
       await wait(1500)
     }
+  }
+  if (what === 'tutoriel') {
+    // Joue le tutoriel en lisant seulement ce qui est affiché, comme un joueur
+    const t0 = Date.now()
+    await page.getByRole('button', { name: /^Jouer|^Play/ }).click()
+    await page.locator('.lesson').waitFor()
+    const read = () => page.evaluate(() => {
+      const s = document.querySelector('.sign'), w = document.querySelector('.words')
+      return { move: s?.dataset.move, threat: Number(getComputedStyle(s ?? document.body).getPropertyValue('--e') || 0), words: w?.textContent, end: !!document.querySelector('.layer') }
+    })
+    let held = false, last = '', n = 0, missed = !process.env.RATER
+    while (Date.now() - t0 < 60000) {
+      const r = await read()
+      if (r.end) break
+      if (r.words !== last) {
+        last = r.words
+        console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s  ${r.move}  « ${r.words} »  ${r.words.trim().split(/\s+/).length} mots`)
+        // Une capture prend jusqu'à une seconde : jamais pendant un geste minuté, sauf si CLICHE le demande
+        n++
+        if ((process.env.CLICHE ?? 'down,ok,still').split(',').includes(r.move) && !(r.threat > 0 && !process.env.CLICHE)) { await wait(120); await shot(`${String(n).padStart(2, '0')}-${r.move}`) }
+      }
+      if (r.move === 'down' && !held) { await wait(250); await down(0, 'charge'); held = true; if (!missed) { missed = true; await wait(300); await up(0, 'charge'); held = false } }
+      if (r.move === 'up' && held) { await wait(120); await up(0, 'charge'); held = false }
+      if (r.move === 'tap') { await down(0, 'parry'); await wait(60); await up(0, 'parry'); await wait(200) }
+      await wait(16)
+    }
+    await wait(900)
+    await shot('fin')
+    console.log('FIN', (await page.locator('.layer').innerText()).replace(/\n+/g, ' | '), `en ${((Date.now() - t0) / 1000).toFixed(1)} s`)
+    console.log('sauvegarde', JSON.stringify(await page.evaluate(() => JSON.parse(localStorage.getItem('noyau-volta:save:v1') ?? '{}').progress)))
+    await page.locator('.layer .btn.main').click()
+    await page.locator('.clock').waitFor()
+    await wait(1500)
+    await shot('match')
+  }
+  if (what === 'scores') {
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('noyau-volta:save:v1') ?? '{}').scores ?? [])
+    const before = (await saved()).length
+    const check = (name, ok, got) => { console.log(ok ? 'OK ' : 'RATE', name, JSON.stringify(got)); if (!ok) problems.push(name) }
+    const finish = async () => { const t0 = Date.now(); while (!(await over()) && Date.now() - t0 < 120000) { await down(0, 'charge'); await wait(1300); await up(0, 'charge'); await wait(60) } await wait(1300) }
+    await page.getByRole('button', { name: /Scores du jour/ }).click(); await wait(500); await shot('liste'); await page.keyboard.press('Escape'); await wait(300)
+    await page.getByRole('button', { name: /À deux/ }).click(); await wait(300); await page.locator('.sheet li .btn').first().click(); await page.locator('.hud').waitFor()
+    await finish(); await shot('resultat')
+    await page.locator('.points .btn').click(); await wait(500); await shot('signer')
+    await page.locator('#alias').fill(''); await page.keyboard.type('Kalsa'); await wait(150); await shot('saisie')
+    check('les touches de jeu s’écrivent dans l’alias', (await page.locator('#alias').inputValue()) === 'Kalsa', await page.locator('#alias').inputValue())
+    await page.keyboard.press('Enter'); await wait(500); await shot('signe')
+    let list = await saved()
+    check('un seul score ajouté, avec alias', list.length === before + 1 && list.filter((e) => e.alias === 'Kalsa').length === 1, list.length)
+    await page.keyboard.press('Escape'); await wait(400); await shot('retour')
+    check('focus sur le bouton principal après signature', await page.evaluate(() => document.activeElement?.classList.contains('main')), await page.evaluate(() => document.activeElement?.textContent))
+    await page.locator('.layer .btn.main').click(); await wait(500)
+    check('rejouer après signature n’ajoute rien', (await saved()).length === before + 1, (await saved()).length)
+    await finish()
+    await page.locator('.layer .btn.main').click(); await wait(500)
+    list = await saved()
+    check('rejouer sans signer garde le score sans alias', list.length === before + 2 && list.some((e) => !e.alias && Date.now() - e.at < 5000), list.length)
+    await finish()
+    await page.locator('.layer .btn').last().click(); await page.locator('.home').waitFor(); await wait(400)
+    check('quitter sans signer garde le score', (await saved()).length === before + 3, (await saved()).length)
+  }
+  if (what === 'stand') {
+    await page.getByRole('button', { name: 'Mode stand' }).click(); await wait(900); await shot('accueil')
+    const t0 = Date.now()
+    await page.locator('.show').waitFor({ timeout: 25000 }); console.log('démonstration après', ((Date.now() - t0) / 1000).toFixed(1), 's')
+    for (const k of ['charge', 'echo', 'parry']) { await page.locator('.show .words').filter({ hasText: { charge: 'relâche', echo: 'revient', parry: 'Pare' }[k] }).waitFor({ timeout: 9000 }); await wait(k === 'charge' ? 500 : 2300); await shot('demo-' + k) }
+    await page.locator('.show').waitFor({ state: 'detached', timeout: 15000 }); console.log('retour au titre après', ((Date.now() - t0) / 1000).toFixed(1), 's')
+    await page.getByRole('button', { name: /Un joueur/ }).click(); await page.locator('.hud').waitFor()
+    const end = async () => { const t = Date.now(); while (!(await over()) && Date.now() - t < 120000) { await down(0, 'charge'); await wait(1250); await up(0, 'charge'); await wait(60) } }
+    await end(); await wait(900); await shot('resultat')
+    console.log('RESULTAT', (await page.locator('.layer.end').innerText()).replace(/\n+/g, ' | '))
+    await page.locator('.layer .btn.main').click(); await wait(1500); console.log('match suivant : arène', await page.evaluate(() => document.querySelector('.hud .sea small')?.textContent))
+    await end(); await wait(12500); await shot('retour-proche')
+    const t1 = Date.now(); await page.locator('.home').waitFor({ timeout: 25000 }); console.log('retour à l’accueil seul,', ((Date.now() - t1) / 1000 + 13.4).toFixed(0), 's environ après la fin')
+    await wait(900); await shot('accueil-suivant')
+    console.log('scores', JSON.stringify(await page.evaluate(() => JSON.parse(localStorage.getItem('noyau-volta:save:v1') ?? '{}').scores)))
+    await page.getByRole('button', { name: 'Quitter le mode stand' }).click(); await wait(500); console.log('adresse', page.url())
   }
   if (what === 'solo') {
     await page.getByRole('button', { name: /^Jouer/ }).click()

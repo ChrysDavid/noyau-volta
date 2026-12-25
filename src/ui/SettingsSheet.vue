@@ -4,8 +4,11 @@ import type { Lang, PlayerId, Quality } from '@/contracts'
 import { messages, useI18n } from '@/i18n'
 import { useGame } from './context'
 import { keyName, RESERVED } from './keys'
+import OfflinePanel from './OfflinePanel.vue'
 import Sheet from './Sheet.vue'
 
+/** `flat` : l'appareil affiche la version 2D. */
+defineProps<{ inMatch: boolean; flat: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const game = useGame()
 const t = useI18n()
@@ -92,12 +95,15 @@ async function answer(yes: boolean) {
 
     <fieldset>
       <legend class="display">{{ t.settings.picture }}</legend>
-      <div class="seg" role="radiogroup" :aria-label="t.settings.quality">
+      <p v-if="flat" class="flat">{{ t.scene.flat }}</p>
+      <div v-else class="seg" role="radiogroup" :aria-label="t.settings.quality">
         <label v-for="q in qualities" :key="q"><input type="radio" name="quality" :checked="s.quality === q" @change="game.save({ quality: q })" /><span>{{ t.settings.qualityName[q] }}</span></label>
       </div>
       <label class="row"><span>{{ t.settings.reduced }}</span><input type="checkbox" class="sw" :checked="s.reducedMotion" @change="game.save({ reducedMotion: ($event.target as HTMLInputElement).checked })" /></label>
       <label class="row"><span>{{ t.settings.shake }}</span><input type="checkbox" class="sw" :checked="s.cameraShake" @change="game.save({ cameraShake: ($event.target as HTMLInputElement).checked })" /></label>
     </fieldset>
+
+    <OfflinePanel :in-match="inMatch" />
 
     <fieldset>
       <legend class="display">{{ t.settings.data }}</legend>
@@ -121,6 +127,7 @@ legend { padding: 0; margin-bottom: 0.5em; font-size: 1.25em; }
 .seg span { display: grid; place-items: center; min-height: 52px; min-width: 5em; padding: 0 1.1em; border: 2px solid var(--line); border-radius: var(--hull); }
 .seg input:checked + span { background: var(--kaolin); color: var(--night); border-color: var(--kaolin); font-weight: 700; }
 .seg input:focus-visible + span { outline: 3px solid var(--kaolin); outline-offset: 3px; }
+.flat { color: var(--mist); margin-bottom: 0.4em; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; min-height: 52px; cursor: pointer; }
 input[type='range'] { width: 55%; height: 44px; accent-color: var(--kaolin); cursor: pointer; }
 .sw { appearance: none; position: relative; width: 62px; height: 34px; flex: none; margin: 0; border: 2px solid var(--line); border-radius: 8px 18px; cursor: pointer; }

@@ -164,6 +164,8 @@ export class Lane {
           float fr = .03 + .97 * pow(1. - max(dot(n, v), 0.), 5.);
           vec3 r = reflect(-v, n); r.y = abs(r.y) + .02;
           vec3 sky = skyAt(normalize(r), 2.);
+          // Quel que soit le ciel, l'eau garde la teinte de son camp
+          sky = mix(sky, dot(sky, vec3(.3, .5, .2)) * mix(vec3(1.), uSea * 1.9, .62), .62);
           vec3 hv = normalize(uSunDir + v);
           float sp = pow(max(dot(n, hv), 0.), 260.) * 7.;
           float edge = uX + sin(vW.z * 3.1 + uTime * .9) * .14 + (vnn(vW.xz * 3. + uTime * .4) - .5) * .34;

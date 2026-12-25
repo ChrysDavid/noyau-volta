@@ -70,6 +70,8 @@ export class Water {
           col += vec3(1., .93, .74) * (pow(max(dot(normalize(r + vec3(0., .02, 0.)), cr), 0.), 110.) * 2.4 + .8 / (4. + cd)) * uCore.w * .8;
           float band = sin(depth * 60. - uTime * 1.5 + a.x * 4.) * .5 + .5;
           float foam = smoothstep(.10, .0, depth + a.y * .03) * .75 + smoothstep(.22, .05, depth) * band * smoothstep(.35, .7, a.x * .5 + .5 + b.y * .3) * .5;
+          // Rien ne brise sous la plateforme
+          foam *= smoothstep(1.4, 3.2, max(abs(vW.z), abs(vW.x) - 6.4));
           col = mix(col, uFoam, clamp(foam * inb, 0., .85));
           gl_FragColor = vec4(atmos(col, vW), 1.);
         }`,

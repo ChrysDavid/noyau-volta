@@ -140,6 +140,11 @@ export function createMock(auto = true): MockSession {
       input.setHumans(setup.bot ? [0] : [0, 1])
       begin()
     },
+    // Le banc d'essai déroule des scènes : le vrai tutoriel se teste avec app.html
+    tutorial: null,
+    startTutorial(arena) {
+      return this.startMatch({ mode: 'solo', arena })
+    },
     play(name) {
       scene = scenes[name]
       begin()

@@ -62,6 +62,23 @@ export const fr = {
     roundNull: 'Manche nulle',
     reason: { edge: 'Bord adverse atteint', time: 'Avance au temps', overtime: 'Avance en prolongation', null: 'Aucune avance' },
   },
+  /** Tutoriel : un geste par étape, cinq mots au plus. */
+  learn: {
+    name: 'Tutoriel',
+    first: 'Trois gestes, puis le match',
+    skip: 'Passer',
+    steps: { push: 'Pousser', echo: 'Écho', parry: 'Parer' },
+    say: {
+      push: { press: 'Appuie et maintiens', hold: 'Encore un peu', release: 'Relâche !', 'too-short': 'Trop court, maintiens plus longtemps', overload: 'Trop long, relâche plus tôt', success: 'Bien poussé !' },
+      echo: { press: 'Charge jusqu’à l’anneau', hold: 'Tiens jusqu’à l’anneau', release: 'Écho prêt, relâche !', watch: 'Ta poussée revient toute seule', 'too-short': 'Trop court, vise l’anneau', overload: 'Trop long, relâche à l’anneau', success: 'Ton écho a poussé !' },
+      parry: { wait: 'Il prépare un écho', 'get-ready': 'Pare quand l’anneau touche', 'parry-now': 'Maintenant !', 'too-early': 'Trop tôt, attends l’anneau', 'too-late': 'Trop tard, on recommence', success: 'Écho renversé !' },
+    },
+    done: 'Tu sais jouer',
+    goal: 'Pousse le noyau jusqu’au bord adverse. Deux manches pour gagner.',
+    again: 'Revoir',
+    restart: 'Recommencer le tutoriel',
+    quit: 'Quitter le tutoriel',
+  },
   pause: { title: 'Pause', resume: 'Reprendre', restart: 'Recommencer le match', settings: 'Réglages', quit: 'Quitter le match' },
   result: {
     win: 'Victoire',
@@ -108,7 +125,7 @@ export const fr = {
   },
   credits: {
     title: 'Crédits',
-    tale: 'Librement inspiré d’un conte siti de Vonkoro, en Côte d’Ivoire.',
+    tale: "Librement inspiré d'un conte siti de Vonkoro, en Côte d'Ivoire.",
     fiction: 'Le monde, les champions et le noyau sont inventés.',
     design: 'Jeu créé par Chrys David Brou.',
     fonts: 'Polices : Anybody et Atkinson Hyperlegible Next, licence SIL Open Font 1.1.',
@@ -117,6 +134,6 @@ export const fr = {
   },
   common: { close: 'Fermer', on: 'Oui', off: 'Non' },
   rotate: { title: 'Tourne ton téléphone', text: 'Le duel se joue en paysage.' },
-  webgl: { title: 'La 3D ne démarre pas', text: 'Active l’accélération matérielle du navigateur, ou ouvre le jeu dans une version récente de Chrome, Edge, Firefox ou Safari.', lost: 'L’affichage 3D a été interrompu. Il revient tout seul.' },
+  scene: { lost: 'L’affichage a été interrompu. Il revient tout seul.', missing: 'Le décor n’a pas pu se charger.', reload: 'Recharger', flat: 'Affichage en 2D : cet appareil ne lance pas la 3D.' },
 }
 export type Messages = typeof fr

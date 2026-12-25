@@ -6,7 +6,7 @@ import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 
 /** Fichier écrit dans le build et précaché : liste exacte des URL du précache, relue par `verifyCache`. */
 export const PRECACHE_LIST_FILE = 'precache-manifest.json'
-export const PRECACHE_GLOB = '**/*.{js,css,html,woff2,png,webp,jpg,svg,glb,ktx2,bin,wasm,json}'
+export const PRECACHE_GLOB = '**/*.{js,ico,css,html,woff2,png,webp,jpg,svg,glb,ktx2,bin,wasm,json}'
 export const MAX_PRECACHE_BYTES = 15 * 1024 * 1024
 
 interface ManifestEntryLike {
