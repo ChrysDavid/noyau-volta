@@ -7,6 +7,7 @@ export default defineConfig({
   base: './',
   plugins: [vue(), pwa()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  server: { port: 5190, strictPort: true },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
   test: { include: ['tests/unit/**/*.test.ts'] },
 })

@@ -8,7 +8,7 @@ Loosely inspired by a Siti tale from Vonkoro, Côte d'Ivoire. The world, champio
 
 ```
 npm install
-npm run dev
+npm run dev     # http://localhost:5190
 ```
 
 Production build, needed to test offline play: `npm run build` then `npm run preview`, and open http://localhost:4173.
