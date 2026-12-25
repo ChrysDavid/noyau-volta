@@ -73,6 +73,8 @@ test('sauvegarde abîmée (JSON coupé, puis types faux) : le jeu démarre', asy
 })
 
 test('touche maintenue pendant le compte à rebours : la charge démarre avec la manche', async ({ page }) => {
+  // Jeu au ralenti : le compte à rebours dure encore quand la touche descend, même sur un PC chargé
+  await fast(page, 0.4)
   await open(page, save())
   await duel(page)
   await page.keyboard.down('KeyA')

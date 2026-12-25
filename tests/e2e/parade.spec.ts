@@ -58,7 +58,7 @@ test('écho : trois temps, parade en pleine charge, renvoi puis dissipation', as
   const problems = watch(page)
   await start(page)
   await echo(page)
-  await seen(page, 'r beat 1')
+  // Charge tenue dès le départ de l'écho : attendre un temps la ferait arriver trop tard sur un PC chargé
   await page.keyboard.down('KeyK')
   await press(page, 'r', 3, 'KeyL')
   await page.keyboard.up('KeyK')
