@@ -70,7 +70,7 @@ const ALL_EVENTS: GameEvent[] = [
   { type: 'overload', player: 0 },
   { type: 'feint', player: 0 },
   { type: 'parry-start', player: 1 },
-  { type: 'parry-miss', player: 1 },
+  { type: 'parry-miss', player: 1, timing: 'none' },
   { type: 'echo-scheduled', player: 0, dir: 1 },
   { type: 'echo-refused', player: 0 },
   { type: 'echo-fired', dir: 1, power: 0.8 },

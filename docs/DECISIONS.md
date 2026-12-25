@@ -12,3 +12,5 @@
 - 2026-12-25 : sans WebGL, contexte perdu plus de 1,5 s ou appareil trop lent en qualité auto, le jeu passe seul en Canvas 2D (`src/app/renderer.ts`). `?render=2d` force ce mode.
 - 2026-12-25 : l'aide devient un tutoriel jouable sur le vrai moteur, avec un adversaire scénarisé.
 - 2026-12-25 : second agent Opus 5.6 Max autorisé par Chrys David, réservé au rendu 2D.
+- 2026-12-25 : la feinte rend la moitié de la charge si on recharge vite. Sans cela elle ne servait qu'à perdre sa charge.
+- 2026-12-25 : la parade se joue sur un rythme en trois temps, le même à l'image, au son et dans le tutoriel.

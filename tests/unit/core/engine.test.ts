@@ -374,7 +374,7 @@ describe('GameEngine (core)', () => {
     stepN(engEarly, 71) // reste 19 pas
     engEarly.step([{ player: 1, type: 'parry' }]) // pas 1 de parade (reste 18)
     const evBeforeImpact = stepN(engEarly, 17) // pas 18 de parade -> expire et émet parry-miss (reste 1)
-    expect(evBeforeImpact).toContainEqual({ type: 'parry-miss', player: 1 })
+    expect(evBeforeImpact).toContainEqual({ type: 'parry-miss', player: 1, timing: 'early' })
     expect(engEarly.state.players[1].phase).toBe('recovering')
     expect(engEarly.state.players[1].phaseDurationMs).toBe(500)
     const evImpactEarly = engEarly.step([]) // 90e pas -> l'écho frappe !

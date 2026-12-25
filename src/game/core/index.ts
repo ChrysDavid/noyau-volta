@@ -62,6 +62,8 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
   const parryActiveTicks = msToTicks(config.parry.activeMs)
   const parryRecoveryTicks = msToTicks(config.parry.recoveryMs)
   const feintTicks = msToTicks(config.feint.signalMs)
+  const feintKeepTicks = msToTicks(config.feint.keepMs)
+  const parryLateTicks = msToTicks(config.parry.lateMs)
 
   const echoDelayTicks = msToTicks(config.echo.delayMs)
   const echoReversedDelayTicks = msToTicks(config.echo.reversedDelayMs)
@@ -121,6 +123,13 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
   const players: [MutablePlayer, MutablePlayer] = [makePlayer(0), makePlayer(1)]
   /** Commande de charge maintenue : la charge part dès que le joueur redevient libre. */
   const held: [boolean, boolean] = [false, false]
+  /** Dernier écho reçu, pour dire « trop tard ». */
+  const lastHitTick: [number, number] = [-Infinity, -Infinity]
+  /** Charge gardée par une feinte, et pas jusqu'auquel elle reste valable. */
+  const kept: [{ ticks: number; until: number }, { ticks: number; until: number }] = [
+    { ticks: 0, until: -1 },
+    { ticks: 0, until: -1 },
+  ]
 
   const snapshotPlayer = (p: MutablePlayer): PlayerState => ({
     id: p.id,
@@ -179,6 +188,8 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
     coreVel = 0
     drift = 0
     echo = null
+    lastHitTick[0] = lastHitTick[1] = -Infinity
+    kept[0].until = kept[1].until = -1
     resetPlayerForRound(players[0])
     resetPlayerForRound(players[1])
     if (countdownTicks > 0) {
@@ -324,11 +335,12 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
           case 'chargeStart': {
             if (p.phase === 'idle') {
               p.phase = 'charging'
-              p.phaseTicks = 0
+              p.phaseTicks = tick <= kept[id].until ? kept[id].ticks : 0
+              kept[id].until = -1
               p.phaseDurationTicks = overloadTicks
               p.phaseDurationMs = config.charge.overloadMs
-              p.power = computeChargePower(0)
-              p.echoArmed = echoTicks === 0
+              p.power = computeChargePower(p.phaseTicks)
+              p.echoArmed = p.phaseTicks >= echoTicks
               p.passiveTicks = 0
               startedChargeThisTick[id] = true
               events.push({ type: 'charge-start', player: id })
@@ -374,6 +386,8 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
               p.echoArmed = false
               events.push({ type: 'parry-start', player: id })
             } else if (p.phase === 'charging') {
+              kept[id].ticks = Math.floor(p.phaseTicks * config.feint.keepRatio)
+              kept[id].until = tick + feintTicks + feintKeepTicks
               p.phase = 'feinting'
               p.phaseTicks = 0
               p.phaseDurationTicks = feintTicks
@@ -460,7 +474,7 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
               remainingTicks: echoReversedDelayTicks,
               totalTicks: echoReversedDelayTicks,
               totalMs: config.echo.reversedDelayMs,
-              power: echo.power,
+              power: config.echo.reversedRatio,
               reversed: true,
             }
             events.push({ type: 'echo-reversed', player: targetPlayer.id, dir: newDir })
@@ -471,6 +485,7 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
         } else {
           const echoTravel = echo.power * config.charge.fullTravel
           echoImpulse = echo.dir * echoTravel * damping
+          lastHitTick[echo.target] = tick
           events.push({ type: 'echo-fired', dir: echo.dir, power: echo.power })
           echo = null
         }
@@ -481,11 +496,13 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
     for (const id of [0, 1] as const) {
       const p = players[id]
       if (p.phase === 'parrying' && p.phaseTicks >= p.phaseDurationTicks) {
+        const startedTick = tick - p.phaseTicks
+        const timing = echo?.target === id ? 'early' : startedTick - lastHitTick[id] <= parryLateTicks ? 'late' : 'none'
         p.phase = 'recovering'
         p.phaseTicks = 0
         p.phaseDurationTicks = parryRecoveryTicks
         p.phaseDurationMs = config.parry.recoveryMs
-        events.push({ type: 'parry-miss', player: id })
+        events.push({ type: 'parry-miss', player: id, timing })
       }
     }
 

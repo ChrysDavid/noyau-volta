@@ -18,12 +18,17 @@
 - Ne jamais justifier un défaut (« c'est un prototype », « ça sera corrigé »).
 - Si le joueur est totalement bloqué plus de 45 s sur un écran, débloquer sobrement et noter « aidé » dans la grille.
 
-### 4. Trois questions finales (après 5 min)
+### 4. Quatre questions finales (après 5 min)
 1. « Avec tes mots, quel était le but et comment fonctionnaient les actions ? Qu'est-ce qui est resté flou ? »
 2. « Quel moment t'a semblé le plus satisfaisant, et lequel t'a le plus frustré ? »
 3. « Est-ce que tu lancerais une autre partie seul ou à deux ? Pourquoi ? »
 
+4. « De 1 à 5, combien t'es-tu amusé ? » puis, à la fin, « As-tu réussi une parade ? Comment savais-tu quand appuyer ? »
+
 ### 5. Seuils et décisions
+- **Plaisir** : moyenne d'au moins **4 / 5**, et pas plus de 2 notes sous 3.
+  - *Si manqué* : relire les moments frustrants cités en Q2 et corriger le plus fréquent.
+- **Parade** : au moins **6 / 10** réussissent une parade avant la fin du premier match (tutoriel non compté).
 - **Compréhension** : au moins **8 / 10** comprennent les trois notions (**charge**, **parade**, **écho**) dès la **manche 1** (sans aide).
   - *Si manqué* : identifier la notion la moins comprise dans la grille, renforcer son signe visuel/sonore et l'étape correspondante du tutoriel, puis retester sur 5 nouveaux joueurs.
 - **Envie de rejouer** : au moins **5 / 10** relancent une partie **d'eux-mêmes** (revanche ou défi suivant, sans incitation).
@@ -31,21 +36,23 @@
 
 ### 6. Grille de résultats (vierge — aucune donnée inventée)
 
+Déroulé conseillé : ouvrir https://noyau-volta.onrender.com dans une fenêtre privée pour chaque joueur, afin que l'introduction et le tutoriel reviennent. Noter les réponses tout de suite, sur papier ou dans ce tableau.
+
 Légende : indiquer la manche de compréhension (`M1`, `M2`, `M3`, `Non`, ou `Aidé`), `O`/`N` pour oui/non, frustration `0` (aucune) / `1` (légère) / `2` (forte + motif).
 
-| ID | Appareil / Nav. | Objectif | Charge | Parade | Écho | 1er match fini | Relance spontanée | Frustration (0-2 + motif) | Notes (Q1–Q3) |
-|---|---|---|---|---|---|---|---|---|---|
-| P01 | | | | | | | | | |
-| P02 | | | | | | | | | |
-| P03 | | | | | | | | | |
-| P04 | | | | | | | | | |
-| P05 | | | | | | | | | |
-| P06 | | | | | | | | | |
-| P07 | | | | | | | | | |
-| P08 | | | | | | | | | |
-| P09 | | | | | | | | | |
-| P10 | | | | | | | | | |
-| **Total** | — | /10 M1 | /10 M1 | /10 M1 | /10 M1 | /10 | /10 | — | — |
+| ID | Appareil / Nav. | Objectif | Charge | Parade | Écho | 1er match fini | Relance spontanée | Frustration (0-2 + motif) | Plaisir (1-5) | Notes (Q1–Q4) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P01 | | | | | | | | | | |
+| P02 | | | | | | | | | | |
+| P03 | | | | | | | | | | |
+| P04 | | | | | | | | | | |
+| P05 | | | | | | | | | | |
+| P06 | | | | | | | | | | |
+| P07 | | | | | | | | | | |
+| P08 | | | | | | | | | | |
+| P09 | | | | | | | | | | |
+| P10 | | | | | | | | | | |
+| **Total** | — | /10 M1 | /10 M1 | /10 M1 | /10 M1 | /10 | /10 | — | — | — |
 
 ---
 
@@ -65,12 +72,16 @@ Légende : indiquer la manche de compréhension (`M1`, `M2`, `M3`, `Non`, ou `Ai
 - Never defend or excuse flaws ("it is still a prototype", "we will fix that").
 - Only intervene if a player is completely stuck on a screen for more than 45 s; log "assisted" in the grid.
 
-### 4. Three Closing Questions (after 5 min)
+### 4. Four Closing Questions (after 5 min)
 1. "In your own words, what was the goal and how did the actions work? What remained unclear?"
 2. "Which moment felt most rewarding, and which felt most frustrating?"
 3. "Would you start another match solo or with a friend? Why or why not?"
 
+4. "From 1 to 5, how much fun was it?" then "Did you land a parry? How did you know when to press?"
+
 ### 5. Pass Thresholds and Actions if Missed
+- **Fun**: average of at least **4 / 5**, with no more than 2 scores below 3.
+- **Parry**: at least **6 / 10** land a parry before the end of the first match (tutorial excluded).
 - **Comprehension**: at least **8 / 10** grasp all three core mechanics (**charge**, **parry**, **echo**) within **Round 1** (unassisted).
   - *If missed*: isolate the failing mechanic from the grid, strengthen its visual/audio telegraph and matching tutorial step, then re-test with 5 new players.
 - **Spontaneous replay**: at least **5 / 10** start another match **on their own** (rematch or next challenge, unprompted).
@@ -80,16 +91,16 @@ Légende : indiquer la manche de compréhension (`M1`, `M2`, `M3`, `Non`, ou `Ai
 
 Legend: record round understood (`R1`, `R2`, `R3`, `No`, or `Assisted`), `Y`/`N` for yes/no, frustration `0` (none) / `1` (mild) / `2` (high + reason).
 
-| ID | Device / Browser | Goal | Charge | Parry | Echo | 1st match done | Spontaneous replay | Frustration (0-2 + cause) | Notes (Q1–Q3) |
-|---|---|---|---|---|---|---|---|---|---|
-| P01 | | | | | | | | | |
-| P02 | | | | | | | | | |
-| P03 | | | | | | | | | |
-| P04 | | | | | | | | | |
-| P05 | | | | | | | | | |
-| P06 | | | | | | | | | |
-| P07 | | | | | | | | | |
-| P08 | | | | | | | | | |
-| P09 | | | | | | | | | |
-| P10 | | | | | | | | | |
-| **Total** | — | /10 R1 | /10 R1 | /10 R1 | /10 R1 | /10 | /10 | — | — |
+| ID | Device / Browser | Goal | Charge | Parry | Echo | 1st match done | Spontaneous replay | Frustration (0-2 + cause) | Notes (Q1–Q3) | Fun (1-5) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P01 | | | | | | | | | | |
+| P02 | | | | | | | | | | |
+| P03 | | | | | | | | | | |
+| P04 | | | | | | | | | | |
+| P05 | | | | | | | | | | |
+| P06 | | | | | | | | | | |
+| P07 | | | | | | | | | | |
+| P08 | | | | | | | | | | |
+| P09 | | | | | | | | | | |
+| P10 | | | | | | | | | | |
+| **Total** | — | /10 R1 | /10 R1 | /10 R1 | /10 R1 | /10 | /10 | — | — | — |

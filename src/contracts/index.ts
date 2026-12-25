@@ -73,6 +73,8 @@ export interface GameState {
 }
 
 // ───────────── Événements ─────────────
+/** early : l'écho arrive encore. late : il vient de frapper. none : aucun écho à parer. */
+export type ParryTiming = 'early' | 'late' | 'none'
 export type GameEvent =
   | { readonly type: 'countdown'; readonly value: number } // 3, 2, 1
   | { readonly type: 'round-start'; readonly round: number }
@@ -83,7 +85,7 @@ export type GameEvent =
   | { readonly type: 'overload'; readonly player: PlayerId }
   | { readonly type: 'feint'; readonly player: PlayerId }
   | { readonly type: 'parry-start'; readonly player: PlayerId }
-  | { readonly type: 'parry-miss'; readonly player: PlayerId }
+  | { readonly type: 'parry-miss'; readonly player: PlayerId; readonly timing: ParryTiming }
   | { readonly type: 'echo-scheduled'; readonly player: PlayerId; readonly dir: 1 | -1 }
   /** Un écho attendait déjà : la poussée est normale et l'écho existant est préservé. */
   | { readonly type: 'echo-refused'; readonly player: PlayerId }

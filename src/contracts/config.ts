@@ -25,9 +25,17 @@ export const defaultConfig = {
     recoveryMs: 220,
     stunMs: 1000,
   },
-  parry: { activeMs: 300, recoveryMs: 500 },
-  feint: { signalMs: 300 },
-  echo: { delayMs: 1500, reversedDelayMs: 900, ratio: 0.45 },
+  parry: {
+    activeMs: 300,
+    recoveryMs: 500,
+    /** Rythme « un, deux, pare » : temps restants de l'écho où battent l'image et le son. Appuyer au dernier réussit. */
+    cueMs: [1000, 600, 200],
+    /** Parade commencée moins de lateMs après l'impact : « trop tard ». */
+    lateMs: 600,
+  },
+  /** La charge annulée par une feinte est rendue en partie (keepRatio) si on recharge avant keepMs. */
+  feint: { signalMs: 300, keepRatio: 0.5, keepMs: 1200 },
+  echo: { delayMs: 1500, reversedDelayMs: 900, ratio: 0.45, reversedRatio: 0.45 },
   /** Amortissement exponentiel (1/s) : déplacement total = vitesse / damping. */
   core: { damping: 3.2 },
   passivity: { afterMs: 3000, driftPerSec: 0.05 },
