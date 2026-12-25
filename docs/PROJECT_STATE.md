@@ -1,8 +1,8 @@
 # État au 2026-12-25
 
-Phase 1. Moteur, bots, entrées, audio, sauvegarde et PWA écrits et testés unitairement. Le rendu et l'interface (ART-001) sont en cours ; `src/ui/App.vue` manque, donc le jeu ne se construit pas encore.
+Première version jouable : solo contre bot et duel local, joués en entier par script sur PC et en tactile simulé. Lancer `npm run dev`, http://localhost:5190.
 
-Ensuite : intégrer ART-001, construire, lancer QA-001 sur le build (hors ligne compris), puis première partie de Chrys David.
+En cours (ART-001, jalon 2) : décors de Grand-Bassam et d’Ébrié, intro, aide, classement, mode stand, écrans hors ligne, 60 images/s. Ensuite : QA-001 sur le build. Non testé : vrai téléphone, hors ligne, son.
 
-À faire par Chrys David : activer la licence WebStorm, relire le règlement officiel (lecture automatique refusée, 403).
+À faire par Chrys David : jouer et donner son avis, relire le règlement officiel (lecture automatique refusée, 403).
 Dépôt privé : https://github.com/ChrysDavid/noyau-volta
