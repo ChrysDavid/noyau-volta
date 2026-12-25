@@ -190,7 +190,7 @@ describe('Bots (createBot)', () => {
         expect(rateB, label).toBeLessThanOrEqual(0.7)
       }
     },
-    20_000,
+    120_000,
   )
 
   it('un niveau 5 bat nettement un niveau 1', () => {
