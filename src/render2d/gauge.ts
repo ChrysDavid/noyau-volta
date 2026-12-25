@@ -1,5 +1,6 @@
-import type { PlayerId, PlayerState } from '@/contracts'
+import type { GameEvent, PlayerId, PlayerState } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
+import { Kept } from '@/render/cue'
 import { TEAM } from '@/render/layout'
 import { clamp, damp } from '@/render/util'
 import { fade, fill, KAOLIN, line, mix, NIGHT, type G } from './paint'
@@ -23,20 +24,28 @@ const shapes = () => {
   return { plate, track, risk, tap, post }
 }
 
-/** Charge : position du seuil d'écho, zone de risque hachurée, puis temps d'étourdissement qui se vide. */
+/** Charge : position du seuil d'écho, zone de risque hachurée, puis temps d'étourdissement qui se vide. Après une feinte, la charge gardée s'amincit. */
 export class Gauge {
   private alpha = 0
   private v = 0
-  private mode: 'charge' | 'stun' = 'charge'
+  private mode: 'charge' | 'stun' | 'kept' = 'charge'
   private armed = 0
   private t = 0
   private s = shapes()
-  constructor(readonly id: PlayerId) {}
+  private kept: Kept
+  constructor(readonly id: PlayerId) {
+    this.kept = new Kept(id)
+  }
+
+  onEvent(e: GameEvent) {
+    this.kept.onEvent(e)
+  }
 
   update(p: PlayerState, dt: number) {
     this.t += dt
-    const charging = p.phase === 'charging', stunned = p.phase === 'stunned'
-    const show = (charging && p.phaseMs > 60) || stunned
+    this.kept.update(p, dt)
+    const charging = p.phase === 'charging', stunned = p.phase === 'stunned', keep = !charging && !stunned && this.kept.ms > 0
+    const show = (charging && p.phaseMs > 60) || stunned || keep
     this.alpha = damp(this.alpha, show ? 1 : 0, show ? 26 : 14, dt)
     if (charging) {
       this.mode = 'charge'
@@ -44,6 +53,9 @@ export class Gauge {
     } else if (stunned) {
       this.mode = 'stun'
       this.v = 1 - clamp(p.phaseMs / Math.max(p.phaseDurationMs, 1))
+    } else if (keep) {
+      this.mode = 'kept'
+      this.v = this.kept.level
     }
     this.armed = damp(this.armed, charging && p.echoArmed ? 1 : 0, 20, dt)
   }
@@ -51,7 +63,7 @@ export class Gauge {
   /** `k` agrandit la jauge sur les petits écrans. */
   draw(g: G, k: number, calm: boolean) {
     if (this.alpha < 0.03) return
-    const { s, v, t } = this, stun = this.mode === 'stun', team = TEAM[this.id]
+    const { s, v, t } = this, stun = this.mode === 'stun', kept = this.mode === 'kept', team = TEAM[this.id]
     const over = stun ? 0 : clamp((v - echoMs / overloadMs) / (1 - echoMs / overloadMs))
     g.save()
     g.scale(k * (0.86 + this.alpha * 0.14), k * (0.86 + this.alpha * 0.14))
@@ -62,7 +74,11 @@ export class Gauge {
     fill(g, s.track, '#33504d')
     if (!stun) fill(g, s.risk, '#e8a13c')
     const bar = new Path2D()
-    bar.rect(-W, -H, W * 2 * v, H * 2)
+    if (kept) {
+      // En tirets, de plus en plus minces : à reprendre avant qu'elle ne disparaisse
+      const h = H * this.kept.time
+      for (let x = -W; x < -W + W * 2 * v - 2; x += 15) bar.rect(x, -h, Math.min(10, -W + W * 2 * v - x), h * 2)
+    } else bar.rect(-W, -H, W * 2 * v, H * 2)
     fill(g, bar, stun ? '#8d8a80' : over > 0 ? mix(team, '#fff0b8', 0.35 + 0.25 * Math.sin(t * 18)) : team)
     if (stun) {
       const z = new Path2D()

@@ -1,5 +1,6 @@
 import type { EchoState, GameEvent } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
+import { PRESS_MS } from '@/render/cue'
 import { LANE, TEAM } from '@/render/layout'
 import { clamp, damp } from '@/render/util'
 import { CORE_A, CORE_B } from './core'
@@ -57,11 +58,11 @@ export class Echo {
     if (this.alpha < 0.03) return
     g.save()
     g.globalAlpha = Math.min(this.alpha * 1.1, 1)
-    const R = LAND + (last.ms / 1000) * CLOSING, now = last.ms < defaultConfig.parry.activeMs
+    const R = LAND + (last.ms / 1000) * CLOSING, now = last.ms <= PRESS_MS
     if (now) {
       const ring = new Path2D()
       ring.arc(0, 0, R, 0, Math.PI * 2)
-      // Moment de parer : trait plein et épais
+      // Dernier temps : trait plein et épais
       line(g, ring, NIGHT, 21)
       line(g, ring, team, 15)
       line(g, ring, '#fff', 6)

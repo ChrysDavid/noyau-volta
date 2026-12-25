@@ -1,9 +1,10 @@
 import { Color, DirectionalLight, HemisphereLight, NoToneMapping, PCFShadowMap, RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Texture } from 'three'
-import type { ArenaId, GameEvent, GameRenderer, GameState, Quality } from '@/contracts'
+import type { ArenaId, GameEvent, GameRenderer, GameState, PlayerId, Quality } from '@/contracts'
 import ripples from '@/art/models/ripples.webp'
 import { loadTexture } from './assets'
 import { Champion } from './champion'
 import { Core } from './core'
+import { beats } from './cue'
 import { digitAtlas } from './digits'
 import { Director, type CueName, type Insets } from './director'
 import { EchoRing } from './echo'
@@ -12,7 +13,7 @@ import { Gates } from './gates'
 import { Gauge } from './gauge'
 import { Hull } from './hull'
 import { Lane } from './lane'
-import { LANE, LAYER } from './layout'
+import { CHAMPION_X, HOOP_R, HOOP_Y, LANE, LAYER } from './layout'
 import { Particles } from './particles'
 import { Post } from './post'
 import { AutoQuality, guessTier, PRESETS } from './quality'
@@ -25,6 +26,8 @@ import { clamp, damp, lerp } from './util'
 import { Water } from './water'
 
 export interface ScreenPoint {
+  /** Ce qu'on cherche : le champion de ce camp, ou le noyau par défaut. */
+  of?: PlayerId
   x: number
   y: number
   /** Rayon apparent, en pixels CSS. */
@@ -38,7 +41,7 @@ export interface ArenaRenderer extends GameRenderer {
   /** Place occupée par l'interface, en fraction d'écran. */
   setInsets(i: Insets): void
   setShake(on: boolean): void
-  /** Position du noyau à l'écran (titre du menu). */
+  /** Position du noyau à l'écran (titre du menu), ou d'un champion (signal de parade). */
   coreOnScreen(out: ScreenPoint): ScreenPoint
   /** Affiche un état scénarisé (aide, introduction) à la place de celui du moteur. */
   setSource(s: StateSource | null): void
@@ -179,6 +182,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   const onEvent = (e: GameEvent) => {
     for (const c of champions) c.onEvent(e)
     for (const s of shields) s.onEvent(e)
+    for (const g of gauges) g.onEvent(e)
     referee.onEvent(e)
     core.onEvent(e)
     lane.onEvent(e)
@@ -280,11 +284,13 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       configure()
     },
     coreOnScreen(out) {
-      at.copy(core.root.position).project(director.camera)
+      if (out.of === undefined) at.copy(core.root.position)
+      else at.set((out.of ? 1 : -1) * CHAMPION_X, HOOP_Y, 0)
+      const d = director.camera.position.distanceTo(at)
+      at.project(director.camera)
       out.x = (at.x * 0.5 + 0.5) * size.w
       out.y = (0.5 - at.y * 0.5) * size.h
-      const d = director.camera.position.distanceTo(core.root.position)
-      out.r = (0.78 / (d * Math.tan((director.camera.fov * Math.PI) / 360))) * (size.h / 2)
+      out.r = ((out.of === undefined ? 0.78 : HOOP_R) / (d * Math.tan((director.camera.fov * Math.PI) / 360))) * (size.h / 2)
       return out
     },
     onEvent(e) {
@@ -314,7 +320,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       const x = pos * LANE
       for (let i = 0; i < 2; i++) {
         const p = state.players[i as 0 | 1]
-        champions[i]!.update(p, x, live, calm, state.phase === 'playing' ? pos : 0, state.echo?.target === i)
+        champions[i]!.update(p, x, live, calm, state.phase === 'playing' ? pos : 0, state.phase === 'playing' && state.echo?.target === i ? beats(state.echo.remainingMs) : -1)
         gauges[i]!.update(p, champions[i]!.anchor, live, clamp(620 / size.h, 0.92, 1.45), calm)
         if (film?.cue) gauges[i]!.mesh.visible = false
         shields[i]!.update(p, live)

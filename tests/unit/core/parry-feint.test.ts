@@ -74,3 +74,17 @@ describe('feinte : garde une partie de la charge', () => {
     expect(e.state.players[0].phaseMs).toBeLessThan(50)
   })
 })
+
+describe('parer pendant une charge', () => {
+  it('pare aussitôt si un écho arrive, et garde la moitié de la charge', () => {
+    const e = withEcho()
+    e.step([act(0, 'chargeStart')])
+    run(e, ticks(defaultConfig.echo.delayMs - 200))
+    const evs = [...e.step([act(0, 'parry')]), ...run(e, ticks(300))]
+    expect(evs.map((x) => x.type)).toContain('parry-start')
+    expect(evs.map((x) => x.type)).not.toContain('feint')
+    expect(evs.map((x) => x.type)).toContain('echo-reversed')
+    e.step([act(0, 'chargeStart')])
+    expect(e.state.players[0].phaseMs).toBeGreaterThan(1300 * defaultConfig.feint.keepRatio - 50)
+  })
+})

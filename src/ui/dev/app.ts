@@ -6,20 +6,21 @@ import { createBot } from '@/game/bots'
 import { createEngine } from '@/game/core'
 import { createTutorial } from '@/game/tutorial'
 import { createInput } from '@/input'
+import { createPwa } from '@/pwa'
 import { createStore } from '@/storage'
 import App from '@/ui/App.vue'
 
 /** `?pwa=ready,install,update,ios` : faux service pour voir les états d'installation, qui n'existent pas en développement. */
 const want = new URLSearchParams(location.search).get('pwa')?.split(',')
-if (!want) void import('@/main')
-else {
-  const has = (k: string) => want.includes(k)
-  const pwa: PwaService = {
-    offline: (['ready', 'error', 'installing'].find(has) ?? 'unsupported') as OfflineStatus,
-    canInstall: has('install'), updateReady: has('update'), needsManualInstall: has('ios'),
-    subscribe: () => () => undefined, install: async () => false, applyUpdate: async () => console.info('mise à jour demandée'), verifyCache: async () => 'error',
-  }
-  const audio = createAudio(), store = createStore(), input = createInput()
-  input.setBindings(store.settings.keys)
-  createApp(App, { session: createSession({ engine: createEngine(), input, audio, createBot, createTutorial }), audio, store, pwa }).mount('#app')
+const has = (k: string) => !!want?.includes(k)
+const fake: PwaService = {
+  offline: (['ready', 'error', 'installing'].find(has) ?? 'unsupported') as OfflineStatus,
+  canInstall: has('install'), updateReady: has('update'), needsManualInstall: has('ios'),
+  subscribe: () => () => undefined, install: async () => false, applyUpdate: async () => console.info('mise à jour demandée'), verifyCache: async () => 'error',
 }
+const audio = createAudio(), store = createStore(), input = createInput()
+input.setBindings(store.settings.keys)
+const session = createSession({ engine: createEngine(), input, audio, createBot, createTutorial })
+// Pour les captures : instant.mjs lit l'état et fige l'image
+Object.assign(window, { jeu: { session, store } })
+createApp(App, { session, audio, store, pwa: want ? fake : createPwa() }).mount('#app')

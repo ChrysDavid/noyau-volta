@@ -74,7 +74,7 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
     if (chargeTicks >= echoTicks) return config.charge.fullTravel
     const span = echoTicks - lightTicks
     if (span <= 0) return config.charge.fullTravel
-    const t = (chargeTicks - lightTicks) / span
+    const t = ((chargeTicks - lightTicks) / span) ** config.charge.curve
     return config.charge.lightTravel + t * (config.charge.fullTravel - config.charge.lightTravel)
   }
 
@@ -387,14 +387,16 @@ export function createEngine(config: GameConfig = defaultConfig): GameEngine {
               events.push({ type: 'parry-start', player: id })
             } else if (p.phase === 'charging') {
               kept[id].ticks = Math.floor(p.phaseTicks * config.feint.keepRatio)
-              kept[id].until = tick + feintTicks + feintKeepTicks
-              p.phase = 'feinting'
+              // Un écho arrive : le bouton pare tout de suite. Sinon c'est une feinte.
+              const guard = echo?.target === id
+              kept[id].until = tick + (guard ? parryActiveTicks : feintTicks) + feintKeepTicks
+              p.phase = guard ? 'parrying' : 'feinting'
               p.phaseTicks = 0
-              p.phaseDurationTicks = feintTicks
-              p.phaseDurationMs = config.feint.signalMs
+              p.phaseDurationTicks = guard ? parryActiveTicks : feintTicks
+              p.phaseDurationMs = guard ? config.parry.activeMs : config.feint.signalMs
               p.power = 0
               p.echoArmed = false
-              events.push({ type: 'feint', player: id })
+              events.push({ type: guard ? 'parry-start' : 'feint', player: id })
             }
             break
           }

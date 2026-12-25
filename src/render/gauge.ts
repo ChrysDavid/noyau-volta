@@ -1,31 +1,34 @@
 import { Color, Mesh, PlaneGeometry, ShaderMaterial, type Vector3 } from 'three'
-import type { PlayerId, PlayerState } from '@/contracts'
+import type { GameEvent, PlayerId, PlayerState } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
+import { Kept } from './cue'
 import { TEAM } from './layout'
 import type { Shared } from './shared'
 import { damp } from './util'
 
 const { lightMs, echoMs, overloadMs } = defaultConfig.charge
 
-/** Jauge au-dessus du champion : rail gradué, zone d'écho en double trait, butoir de surcharge hachuré. */
+/** Jauge au-dessus du champion : rail gradué, zone d'écho en double trait, butoir de surcharge hachuré. Après une feinte, la charge gardée s'amincit jusqu'à disparaître. */
 export class Gauge {
   readonly mesh: Mesh
   private alpha = 0
   private ms = 0
   private shake = 0
+  private kept: Kept
   private u
 
   constructor(readonly id: PlayerId, shared: Shared) {
+    this.kept = new Kept(id)
     this.u = {
       uTime: shared.uTime, uCol: { value: new Color(TEAM[id]) }, uT: { value: 0 }, uAlpha: { value: 0 }, uFlip: { value: id === 0 ? 1 : -1 },
-      uMode: { value: 0 }, uSize: { value: 1 }, uShake: { value: 0 },
+      uMode: { value: 0 }, uLeft: { value: 1 }, uSize: { value: 1 }, uShake: { value: 0 },
     }
     this.mesh = new Mesh(
       new PlaneGeometry(3.0, 1.0),
       new ShaderMaterial({
         uniforms: this.u, transparent: true, depthTest: false, depthWrite: false,
         vertexShader: /* glsl */ `varying vec2 q; uniform float uSize, uShake, uTime, uFlip; void main() { q = vec2(position.x * uFlip, position.y); vec4 c = modelViewMatrix * vec4(0., 0., 0., 1.); c.xy += (position.xy + vec2(sin(uTime * 90.), cos(uTime * 77.)) * uShake * .035) * uSize; gl_Position = projectionMatrix * c; }`,
-        fragmentShader: /* glsl */ `varying vec2 q; uniform vec3 uCol; uniform float uT, uAlpha, uTime, uMode;
+        fragmentShader: /* glsl */ `varying vec2 q; uniform vec3 uCol; uniform float uT, uAlpha, uTime, uMode, uLeft;
           float px;
           float bx(vec2 p, vec2 b) { vec2 d = abs(p) - b; return max(d.x, d.y); }
           float fill(float d) { return 1. - smoothstep(-px, px, d); }
@@ -40,7 +43,11 @@ export class Gauge {
             c = mix(c, vec3(.16, .19, .19), inside * .8);
             float on = step(x, uT) * inside;
             vec3 hot = mix(uCol * .95, vec3(1.5, 1.35, 1.0), smoothstep(eT, 1., uT) * .75);
-            if (uMode > .5) { // Etourdi : le rail se vide, trame brisee
+            float stun = step(.5, uMode) * step(uMode, 1.5);
+            if (uMode > 1.5) { // Charge gardee : en tirets, elle s'amincit
+              float keep = step(x, uT) * fill(bx(q, vec2(L, .13 * uLeft))) * step(.32, fract(x * 20.));
+              c = mix(c, uCol * .75 + vec3(.32, .30, .24), keep);
+            } else if (stun > .5) { // Etourdi : le rail se vide, trame brisee
               float bars = step(.5, fract(x * 14. - uTime * 1.2 + q.y * 2.));
               c = mix(c, mix(vec3(.75, .72, .66), vec3(.25), bars), on);
             } else {
@@ -55,7 +62,7 @@ export class Gauge {
             }
             float tick = fill(abs(q.x - (eT * 2. - 1.) * L) - .020) * fill(abs(q.y) - .235);
             float tl = fill(abs(q.x - (lT * 2. - 1.) * L) - .012) * fill(abs(q.y) - .165);
-            c = mix(c, vec3(1.0, .95, .84), max(tick, tl * .8) * (1. - step(.5, uMode))); a = max(a, max(tick, tl) * (1. - step(.5, uMode)));
+            c = mix(c, vec3(1.0, .95, .84), max(tick, tl * .8) * (1. - stun)); a = max(a, max(tick, tl) * (1. - stun));
             // Signe de l'echo : deux anneaux, au-dessus du seuil
             vec2 e = q - vec2((eT * 2. - 1.) * L, .345); float er = length(e);
             float sign = max(fill(abs(er - .105) - .020), fill(er - .042));
@@ -75,17 +82,25 @@ export class Gauge {
     this.mesh.visible = false
   }
 
+  onEvent(e: GameEvent) {
+    this.kept.onEvent(e)
+  }
+
   /** `scale` compense les petits écrans : la jauge garde une taille lisible. */
   update(p: PlayerState, anchor: Vector3, dt: number, scale: number, calm: boolean) {
     const charging = p.phase === 'charging', stunned = p.phase === 'stunned'
-    const show = (charging && p.phaseMs > 60) || stunned
+    this.kept.update(p, dt)
+    const keep = !charging && !stunned && this.kept.ms > 0
+    const show = (charging && p.phaseMs > 60) || stunned || keep
     this.alpha = damp(this.alpha, show ? 1 : 0, show ? 24 : 12, dt)
     if (charging) this.ms = p.phaseMs / overloadMs
     else if (stunned) this.ms = 1 - p.phaseMs / Math.max(p.phaseDurationMs, 1)
+    else if (keep) this.ms = this.kept.level
     this.shake = charging && !calm ? Math.max(0, (p.phaseMs - echoMs) / (overloadMs - echoMs)) ** 2 : 0
     this.u.uT.value = this.ms
     this.u.uAlpha.value = this.alpha
-    this.u.uMode.value = stunned ? 1 : 0
+    if (show) this.u.uMode.value = stunned ? 1 : keep ? 2 : 0
+    this.u.uLeft.value = this.kept.time
     this.u.uSize.value = scale
     this.u.uShake.value = this.shake
     this.mesh.visible = this.alpha > 0.01

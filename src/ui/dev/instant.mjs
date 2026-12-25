@@ -1,0 +1,86 @@
+// Fige le vrai jeu à un instant exact et capture : node src/ui/dev/instant.mjs <dossier> <scene,scene> [LxH,LxH] [3d|2d] [arene]
+// Le pilotage tourne dans la page, image par image : aucun délai de Playwright dans le geste.
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium } from '@playwright/test'
+
+const [dir, names, sizes = '1280x720', mode = '3d', arena = 'vonkoro'] = process.argv.slice(2)
+const exe = process.env.CHROMIUM ?? join(process.env.LOCALAPPDATA, 'ms-playwright/chromium-1243/chrome-win64/chrome.exe')
+const touch = !!process.env.TACTILE, calm = !!process.env.CALME, lang = process.env.LANGUE ?? 'fr'
+/** Une scène : mode, touches jouées selon l'état, puis la condition d'arrêt. `k(code, bas)` ; `m` : mémoire libre. */
+const scenes = {
+  // Écho de droite sur le joueur de gauche, à différents temps
+  ...Object.fromEntries([1300, 950, 560, 190].map((ms) => [`parer${ms}`, { play: `if (!m.up && s.phase === 'playing') { const p = s.players[1]; if (p.phase === 'idle' && !s.echo && !m.go) { k('KeyK', 1); m.go = 1 } if (p.echoArmed) { k('KeyK', 0); m.up = 1 } }`, stop: `s.echo && s.echo.remainingMs <= ${ms}` }])),
+  ...Object.fromEntries([950, 560, 190].map((ms) => [`droite${ms}`, { play: `if (!m.up && s.phase === 'playing') { const p = s.players[0]; if (p.phase === 'idle' && !s.echo && !m.go) { k('KeyA', 1); m.go = 1 } if (p.echoArmed) { k('KeyA', 0); m.up = 1 } }`, stop: `s.echo && s.echo.remainingMs <= ${ms}` }])),
+}
+const right = `const p = s.players[1]; if (s.phase === 'playing') { if (p.phase === 'idle' && !m.go) { k('KeyK', 1); m.go = 1 } if (p.echoArmed && !m.up) { k('KeyK', 0); m.up = 1 } }`
+const tap = (code) => `k('${code}', 1); k('${code}', 0)`
+Object.assign(scenes, {
+  tenu: { play: `${right} if (s.echo && s.echo.remainingMs <= 200 && !m.t) { m.t = 1; ${tap('KeyS')} }`, stop: `s.echo && s.echo.remainingMs <= 90` },
+  renverse: { play: `${right} if (s.echo && s.echo.remainingMs <= 200 && !m.t) { m.t = 1; ${tap('KeyS')} }`, stop: `s.echo?.reversed && s.echo.remainingMs <= 780` },
+  renverse190: { play: `${right} if (s.echo && s.echo.remainingMs <= 200 && !m.t) { m.t = 1; ${tap('KeyS')} }`, stop: `s.echo?.reversed && s.echo.remainingMs <= 190` },
+  tot: { play: `${right} if (s.echo && s.echo.remainingMs <= 900 && !m.t) { m.t = 1; ${tap('KeyS')} }`, stop: `m.t && s.echo && s.echo.remainingMs <= 480` },
+  totRetour: { play: `${right} if (s.echo && s.echo.remainingMs <= 1250 && !m.t) { m.t = 1; ${tap('KeyS')} }`, stop: `m.t && s.echo && s.echo.remainingMs <= 190` },
+  encaisse: { play: `${right} if (s.echo) m.vu = s.tick`, stop: `m.vu && !s.echo && s.tick - m.vu > 14` },
+  tard: { play: `${right} if (s.echo) m.vu = s.tick; if (m.vu && !s.echo && s.tick - m.vu > 12 && !m.t) { m.t = 1; m.at = s.tick; ${tap('KeyS')} }`, stop: `m.t && s.tick - m.at > 28` },
+  rien: { play: `if (s.phase === 'playing' && !m.t) { m.t = 1; m.at = s.tick; ${tap('KeyS')} }`, stop: `m.t && s.tick - m.at > 26` },
+  charge: { play: `${right} if (s.echo && s.echo.remainingMs < 900 && !m.c) { m.c = 1; k('KeyA', 1) }`, stop: `m.c && s.echo && s.echo.remainingMs <= 480` },
+  feinte: { play: `if (s.phase === 'playing') { if (!m.go) { m.go = 1; k('KeyA', 1) } if (s.players[0].phaseMs > 1700 && s.players[0].phase === 'charging' && !m.t) { m.t = 1; m.at = s.tick; ${tap('KeyS')}; k('KeyA', 0) } }`, stop: `m.t && s.tick - m.at > 34` },
+})
+// Tutoriel : les deux premières étapes sont passées, puis la parade est ratée exprès
+const lesson = `const l = window.jeu.session.tutorial; if (l && l.stage !== 'parry' && l.stage !== 'done') l.skip(); if (s.echo?.target === 0 && s.echo.remainingMs > 1400) m.t = 0;`
+Object.assign(scenes, {
+  tutoApproche: { tuto: 1, play: lesson, stop: `s.echo && s.echo.remainingMs <= 560` },
+  tutoTot: { tuto: 1, play: `${lesson} if (s.echo && s.echo.remainingMs <= 1000 && !m.t) { m.t = 1; m.n = (m.n ?? 0) + 1; ${tap('KeyS')} }`, stop: `m.n === 1 && s.echo && s.echo.remainingMs <= 560` },
+  tutoEncaisse: { tuto: 1, play: lesson, stop: `window.jeu.session.tutorial?.misses === 1` },
+  tutoEssai3: { tuto: 1, play: lesson, stop: `window.jeu.session.tutorial?.misses === 2 && s.echo && s.echo.remainingMs <= 900` },
+  tutoEssai5: { tuto: 1, play: lesson, stop: `window.jeu.session.tutorial?.misses === 4 && s.echo && s.echo.remainingMs <= 180` },
+})
+const browser = await chromium.launch({ executablePath: exe, headless: false, args: ['--headless=new', '--mute-audio', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] })
+mkdirSync(dir, { recursive: true })
+try {
+  for (const size of sizes.split(',')) {
+    const [width, height] = size.split('x').map(Number)
+    const ctx = await browser.newContext({ viewport: { width, height }, locale: lang === 'en' ? 'en-GB' : 'fr-FR', hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 })
+    await ctx.addInitScript(([lang, calm]) => {
+      localStorage.setItem('noyau-volta:save:v1', JSON.stringify({ v: 1, settings: { lang, reducedMotion: calm, quality: 'medium' }, progress: { cleared: 6, introSeen: true, helpSeen: true }, scores: [] }))
+      // Le jeu demande chaque image ici : on peut les retenir
+      const raf = window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (cb) => raf((t) => (window.gel ? undefined : cb(t)))
+    }, [lang, calm])
+    const page = await ctx.newPage()
+    page.on('pageerror', (e) => console.log('EXCEPTION', e.message))
+    page.on('console', (m) => m.type() === 'error' && console.log('erreur', m.text().slice(0, 300)))
+    for (const name of names.split(',')) {
+      const sc = scenes[name]
+      if (!sc) { console.log('scène inconnue', name); continue }
+      await page.goto(`http://localhost:5181/src/ui/dev/app.html${mode === '2d' ? '?render=2d' : ''}`, { timeout: 90000 })
+      await page.locator('.cover.gone').waitFor({ state: 'attached', timeout: 90000 })
+      if (sc.tuto) await page.getByRole('button', { name: /^Tutoriel|^Tutorial/ }).click()
+      else {
+        await page.getByRole('button', { name: /^À deux|^Two players/ }).first().click()
+        await page.locator('.sheet li .btn').nth(['vonkoro', 'bassam', 'ebrie'].indexOf(arena)).click()
+      }
+      await page.locator('.hud').waitFor()
+      const info = await page.evaluate(([play, stop]) => new Promise((done) => {
+        const m = {}, k = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code.slice(3).toLowerCase(), bubbles: true }))
+        const run = new Function('s', 'm', 'k', play), end = new Function('s', 'm', `return ${stop}`)
+        const off = window.jeu.session.onFrame((s) => {
+          run(s, m, k)
+          if (!end(s, m)) return
+          off()
+          window.gel = true
+          // Deux images du navigateur pour poser l'état, puis tout s'arrête
+          setTimeout(() => { document.getAnimations().forEach((a) => a.pause()); done(JSON.stringify({ echo: s.echo?.remainingMs, phase: s.players.map((p) => p.phase) })) }, 40)
+        })
+        setTimeout(() => done('jamais atteint'), 30000)
+      }), [sc.play, sc.stop])
+      const path = join(dir, `${name}-${mode}-${size}${touch ? '-tactile' : ''}${lang === 'en' ? '-en' : ''}${calm ? '-calme' : ''}.png`)
+      await page.screenshot({ path })
+      console.log(path, info)
+    }
+    await ctx.close()
+  }
+} finally {
+  await browser.close()
+}

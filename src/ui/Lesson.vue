@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { TutorialHint, TutorialStage } from '@/contracts/tutorial'
 import { useI18n } from '@/i18n'
+import { gap } from '@/render/cue'
 import { useGame } from './context'
 import Hud from './Hud.vue'
 import Icon from './Icon.vue'
@@ -24,6 +25,7 @@ const stage = ref<TutorialStage>('push')
 const hint = ref<TutorialHint>('press')
 /** Un écho adverse est en route : l'anneau se resserre autour du signe. */
 const flying = ref(false)
+const misses = ref(0)
 const ring = ref<HTMLElement>()
 
 const at = computed(() => (stage.value === 'done' ? STEPS.length : STEPS.indexOf(stage.value)))
@@ -32,6 +34,11 @@ const words = computed(() => {
   const l = t.value.learn
   if (step.value === 'parry' && hint.value === 'get-ready') return flying.value ? l.say.parry['get-ready'] : l.say.parry.wait
   return (l.say[step.value] as Partial<Record<TutorialHint, string>>)[hint.value] ?? ''
+})
+/** Parade ratée : l'étape recommence jusqu'à réussir. Un mot change avec les essais. */
+const cheer = computed(() => {
+  const l = t.value.learn.cheer
+  return step.value === 'parry' && misses.value && hint.value !== 'success' ? l[misses.value < 2 ? 0 : misses.value < 4 ? 1 : 2]! : ''
 })
 const action = computed(() => (step.value === 'parry' ? 'parry' : 'charge'))
 /** Ce que fait le doigt : appuyer, tenir, lâcher, taper, ou rien. */
@@ -56,14 +63,15 @@ onMounted(() => {
     const l = game.session.tutorial
     if (!l) return
     if (l.hint !== hint.value) hint.value = l.hint
+    if (l.misses !== misses.value) misses.value = l.misses
     if (l.stage !== stage.value) {
       stage.value = l.stage
       if (l.stage === 'done') emit('done')
     }
-    const e = s.echo && s.echo.target === 0 ? s.echo.remainingMs / s.echo.totalMs : 0
-    if (e > 0 !== flying.value) flying.value = e > 0
-    const v = e.toFixed(2)
-    if (v !== shown) ring.value?.style.setProperty('--e', (shown = v))
+    const e = s.echo?.target === 0 ? s.echo : null
+    if (!!e !== flying.value) flying.value = !!e
+    const v = e ? gap(e.remainingMs).toFixed(2) : '0'
+    if (v !== shown) ring.value?.style.setProperty('--g', (shown = v))
   })
 })
 onBeforeUnmount(() => off())
@@ -72,7 +80,7 @@ onBeforeUnmount(() => off())
 <template>
   <div class="lesson" :class="{ ended }">
     <Hud solo bare :touch="touch" :roles="['', '']" :cue="cue" :rest="action === 'charge' ? 'parry' : 'charge'" />
-    <button class="btn skip" @click="emit('skip')">{{ t.learn.skip }}</button>
+    <button class="btn skip" :class="{ offer: step === 'parry' && misses > 2 }" @click="emit('skip')">{{ t.learn.skip }}</button>
     <div class="head">
       <ol class="steps">
         <li v-for="(s, i) in STEPS" :key="s" :class="{ done: i < at, now: i === at }" :aria-current="i === at ? 'step' : undefined">
@@ -86,6 +94,7 @@ onBeforeUnmount(() => off())
         </span>
         <span :key="words" class="words">{{ words }}</span>
       </p>
+      <p v-if="cheer" :key="cheer" class="cheer" role="status">{{ cheer }}</p>
     </div>
   </div>
 </template>
@@ -94,6 +103,10 @@ onBeforeUnmount(() => off())
 .lesson { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.25s; }
 .lesson.ended { opacity: 0; visibility: hidden; }
 .skip { position: absolute; top: calc(var(--top) * 0.7); right: var(--right); pointer-events: auto; }
+
+/* Après plusieurs essais, la sortie se montre sans presser */
+.skip.offer { border-color: var(--core); box-shadow: 0 0 0 4px var(--night), 0 0 0 6px var(--core); }
+.cheer { margin-top: -0.35em; padding: 0.3em 1em 0.36em; background: var(--night); border-radius: var(--hull); font-weight: 600; font-size: clamp(1.02em, 2.7vmin, 1.7em); text-align: center; text-wrap: balance; animation: word 0.22s ease-out; }
 
 /* Même coque suspendue que le tableau de marque */
 .head { position: absolute; inset: calc(var(--top) * 0.7) 0 auto; display: grid; justify-items: center; gap: clamp(8px, 2.6vmin, 30px); }

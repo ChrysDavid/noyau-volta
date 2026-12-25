@@ -35,6 +35,10 @@ interface LevelParams {
   chargeSkill: number
   /** Intensité d'adaptation face à un adversaire qui ne pare pas. */
   adaptStrength: number
+  /** Lecture du rythme d'un adversaire qui répète des charges longues (parade d'écho). */
+  longParryRead: number
+  /** Pression et contre-charge pendant les charges longues répétées de l'adversaire. */
+  longCounterTempo: number
   /** Bonus d'intention de parade aux niveaux élevés (comble une partie des oublis tactiques). */
   parryDiscipline: number
   /** Bonus d'intention d'écho aux niveaux élevés quand aucun écho n'est actif. */
@@ -49,88 +53,98 @@ interface LevelParams {
 const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   1: {
     delayTicks: 18, // 300 ms
-    timingErrorMs: 250,
-    parryForgetChance: 0.58,
-    counterParryForgetChance: 0.78,
-    hesitationMinMs: 260,
-    hesitationMaxMs: 680,
-    overloadMistakeChance: 0.14,
-    chargeJitterMs: 240,
-    chargeSkill: 0.0,
-    adaptStrength: 0.0,
-    parryDiscipline: 0.0,
-    echoDiscipline: -0.04,
-    echoMarginMs: 120,
-    echoSpreadMs: 160,
-    tacticalSkill: 0.0,
+    timingErrorMs: 180,
+    parryForgetChance: 0.39,
+    counterParryForgetChance: 0.36,
+    hesitationMinMs: 305,
+    hesitationMaxMs: 690,
+    overloadMistakeChance: 0.1,
+    chargeJitterMs: 225,
+    chargeSkill: 0.04,
+    adaptStrength: 0.04,
+    longParryRead: 0.5,
+    longCounterTempo: 0.74,
+    parryDiscipline: 0.08,
+    echoDiscipline: -0.05,
+    echoMarginMs: 110,
+    echoSpreadMs: 150,
+    tacticalSkill: 0.08,
   },
   2: {
     delayTicks: 16, // ~267 ms
-    timingErrorMs: 185,
-    parryForgetChance: 0.4,
-    counterParryForgetChance: 0.56,
-    hesitationMinMs: 215,
-    hesitationMaxMs: 510,
-    overloadMistakeChance: 0.075,
-    chargeJitterMs: 180,
-    chargeSkill: 0.04,
-    adaptStrength: 0.08,
-    parryDiscipline: 0.08,
-    echoDiscipline: 0.0,
-    echoMarginMs: 100,
-    echoSpreadMs: 145,
-    tacticalSkill: 0.1,
+    timingErrorMs: 132,
+    parryForgetChance: 0.415,
+    counterParryForgetChance: 0.06,
+    hesitationMinMs: 356,
+    hesitationMaxMs: 710,
+    overloadMistakeChance: 0.068,
+    chargeJitterMs: 182,
+    chargeSkill: 0.08,
+    adaptStrength: 0.04,
+    longParryRead: 0.31,
+    longCounterTempo: 0.94,
+    parryDiscipline: 0.2,
+    echoDiscipline: 0.09,
+    echoMarginMs: 88,
+    echoSpreadMs: 132,
+    tacticalSkill: 0.28,
   },
   3: {
     delayTicks: 15, // 250 ms
-    timingErrorMs: 128,
-    parryForgetChance: 0.23,
-    counterParryForgetChance: 0.36,
-    hesitationMinMs: 130,
-    hesitationMaxMs: 292,
-    overloadMistakeChance: 0.026,
-    chargeJitterMs: 124,
-    chargeSkill: 0.42,
-    adaptStrength: 0.5,
-    parryDiscipline: 0.36,
-    echoDiscipline: 0.11,
+    timingErrorMs: 140,
+    parryForgetChance: 0.44,
+    counterParryForgetChance: 0.12,
+    hesitationMinMs: 148,
+    hesitationMaxMs: 318,
+    overloadMistakeChance: 0.028,
+    chargeJitterMs: 132,
+    chargeSkill: 0.48,
+    adaptStrength: 0.08,
+    longParryRead: 0.12,
+    longCounterTempo: 0.74,
+    parryDiscipline: 0.28,
+    echoDiscipline: 0.1,
     echoMarginMs: 70,
-    echoSpreadMs: 118,
-    tacticalSkill: 0.42,
+    echoSpreadMs: 115,
+    tacticalSkill: 0.52,
   },
   4: {
     delayTicks: 13, // ~217 ms
-    timingErrorMs: 112,
-    parryForgetChance: 0.19,
-    counterParryForgetChance: 0.28,
-    hesitationMinMs: 120,
-    hesitationMaxMs: 266,
-    overloadMistakeChance: 0.014,
-    chargeJitterMs: 108,
-    chargeSkill: 0.58,
-    adaptStrength: 0.66,
-    parryDiscipline: 0.48,
-    echoDiscipline: 0.14,
+    timingErrorMs: 130,
+    parryForgetChance: 0.37,
+    counterParryForgetChance: 0.13,
+    hesitationMinMs: 140,
+    hesitationMaxMs: 300,
+    overloadMistakeChance: 0.018,
+    chargeJitterMs: 115,
+    chargeSkill: 0.56,
+    adaptStrength: 0.14,
+    longParryRead: 0.18,
+    longCounterTempo: 0.62,
+    parryDiscipline: 0.34,
+    echoDiscipline: 0.12,
     echoMarginMs: 58,
-    echoSpreadMs: 100,
-    tacticalSkill: 0.56,
+    echoSpreadMs: 102,
+    tacticalSkill: 0.64,
   },
   5: {
     delayTicks: 12, // 200 ms
-    timingErrorMs: 92,
-    parryForgetChance: 0.14,
-    counterParryForgetChance: 0.2,
-    hesitationMinMs: 110,
-    hesitationMaxMs: 244,
-    overloadMistakeChance: 0.006,
-    chargeJitterMs: 90,
-    chargeSkill: 0.72,
-    adaptStrength: 0.95,
-    parryDiscipline: 0.64,
-    echoDiscipline: 0.18,
-    echoMarginMs: 46,
-    echoSpreadMs: 84,
-    tacticalSkill: 0.75,
+    timingErrorMs: 120,
+    parryForgetChance: 0.3,
+    counterParryForgetChance: 0.1,
+    hesitationMinMs: 134,
+    hesitationMaxMs: 286,
+    overloadMistakeChance: 0.009,
+    chargeJitterMs: 98,
+    chargeSkill: 0.64,
+    adaptStrength: 0.28,
+    longParryRead: 0.32,
+    longCounterTempo: 0.64,
+    parryDiscipline: 0.48,
+    echoDiscipline: 0.16,
+    echoMarginMs: 48,
+    echoSpreadMs: 88,
+    tacticalSkill: 0.76,
   },
 }
 
@@ -154,55 +168,55 @@ interface ProfileParams {
 
 const PROFILE_PARAMS: Record<BotProfile, ProfileParams> = {
   aggressive: {
-    parryWill: 0.48,
-    parryWillMax: 0.86,
-    counterParryWill: 0.42,
-    counterParryWillMax: 0.8,
-    echoChance: 0.22,
-    echoChanceMax: 0.42,
-    feintChance: 0.015,
-    lowChargeMinMs: 860,
-    lowChargeMaxMs: 1260,
-    highChargeMinMs: 1080,
-    highChargeMaxMs: 1340,
-    counterAttackBoostMs: 160,
+    parryWill: 0.78,
+    parryWillMax: 0.87,
+    counterParryWill: 0.76,
+    counterParryWillMax: 0.9,
+    echoChance: 0.2,
+    echoChanceMax: 0.36,
+    feintChance: 0.02,
+    lowChargeMinMs: 820,
+    lowChargeMaxMs: 1180,
+    highChargeMinMs: 1070,
+    highChargeMaxMs: 1310,
+    counterAttackBoostMs: 150,
     neutralPauseMs: 0,
-    cadenceMult: 0.48,
-    adaptEchoBonus: 0.42,
+    cadenceMult: 0.66,
+    adaptEchoBonus: 0.26,
   },
   defensive: {
-    parryWill: 0.94,
-    parryWillMax: 0.99,
-    counterParryWill: 0.82,
+    parryWill: 0.86,
+    parryWillMax: 0.96,
+    counterParryWill: 0.84,
     counterParryWillMax: 0.94,
     echoChance: 0.24,
-    echoChanceMax: 0.46,
-    feintChance: 0.03,
+    echoChanceMax: 0.42,
+    feintChance: 0.035,
     lowChargeMinMs: 860,
-    lowChargeMaxMs: 1280,
-    highChargeMinMs: 1280,
-    highChargeMaxMs: 1470,
-    counterAttackBoostMs: 260,
-    neutralPauseMs: 115,
-    cadenceMult: 1.0,
-    adaptEchoBonus: 0.46,
+    lowChargeMaxMs: 1250,
+    highChargeMinMs: 1220,
+    highChargeMaxMs: 1440,
+    counterAttackBoostMs: 230,
+    neutralPauseMs: 95,
+    cadenceMult: 0.96,
+    adaptEchoBonus: 0.3,
   },
   'echo-master': {
-    parryWill: 0.66,
-    parryWillMax: 0.88,
+    parryWill: 0.8,
+    parryWillMax: 0.9,
     counterParryWill: 0.96,
     counterParryWillMax: 0.99,
-    echoChance: 0.68,
-    echoChanceMax: 0.86,
-    feintChance: 0.07,
-    lowChargeMinMs: 900,
-    lowChargeMaxMs: 1340,
-    highChargeMinMs: 1320,
-    highChargeMaxMs: 1490,
+    echoChance: 0.44,
+    echoChanceMax: 0.78,
+    feintChance: 0.08,
+    lowChargeMinMs: 860,
+    lowChargeMaxMs: 1270,
+    highChargeMinMs: 1250,
+    highChargeMaxMs: 1450,
     counterAttackBoostMs: 220,
-    neutralPauseMs: 76,
-    cadenceMult: 0.96,
-    adaptEchoBonus: 0.28,
+    neutralPauseMs: 74,
+    cadenceMult: 0.93,
+    adaptEchoBonus: 0.2,
   },
 }
 
@@ -233,6 +247,7 @@ export function createBot(options: BotOptions): Bot {
     Math.round((defaultConfig.parry.activeMs + defaultConfig.parry.recoveryMs) / tickMs),
   )
   const feintTicks = Math.max(1, Math.round(defaultConfig.feint.signalMs / tickMs))
+  const feintKeepTicks = Math.max(1, Math.round(defaultConfig.feint.keepMs / tickMs))
   const stunTicks = Math.max(1, Math.round(defaultConfig.charge.stunMs / tickMs))
   const overloadTicks = Math.max(1, Math.round(defaultConfig.charge.overloadMs / tickMs))
 
@@ -256,6 +271,8 @@ export function createBot(options: BotOptions): Bot {
   let cooldownTicks = 0
   let waitTicks = 0
   let counterAttackPending = false
+  let localKeptTicks = 0
+  let localKeptUntilTick = -1
 
   // Suivi de l'écho perçu pour tirer une seule décision (oubli + erreur de timing) par écho
   let trackedEchoKey = ''
@@ -264,14 +281,19 @@ export function createBot(options: BotOptions): Bot {
   let parryTriggerRemainingMs = 0
   let parryAttemptedForEcho = false
 
-  // Observation publique (retardée) de la propension de l'adversaire à parer sur le match
+  // Observation publique (retardée) des habitudes de l'adversaire sur le match
   let oppEchoesFaced = 0
   let oppEchoesParried = 0
   let oppParrySeenCount = 0
+  let oppChargesSeen = 0
+  let oppEchoChargesSeen = 0
+  let oppConsecEchoes = 0
   let prevOppPhase: PlayerPhase = 'idle'
+  let prevOppEchoArmed = false
   let outgoingEchoActive = false
   let outgoingEchoReversed = false
   let outgoingEchoLastRem = 0
+  let oppParriedDuringOutgoing = false
 
   const rand = (): number => rng()
   const randRange = (min: number, max: number): number => min + rand() * (max - min)
@@ -282,10 +304,15 @@ export function createBot(options: BotOptions): Bot {
     oppEchoesFaced = 0
     oppEchoesParried = 0
     oppParrySeenCount = 0
+    oppChargesSeen = 0
+    oppEchoChargesSeen = 0
+    oppConsecEchoes = 0
     prevOppPhase = 'idle'
+    prevOppEchoArmed = false
     outgoingEchoActive = false
     outgoingEchoReversed = false
     outgoingEchoLastRem = 0
+    oppParriedDuringOutgoing = false
   }
 
   const clearRoundState = (): void => {
@@ -299,6 +326,8 @@ export function createBot(options: BotOptions): Bot {
     cooldownTicks = 0
     waitTicks = Math.round(randRange(lp.hesitationMinMs * 0.4, lp.hesitationMaxMs * 0.7) / tickMs)
     counterAttackPending = false
+    localKeptTicks = 0
+    localKeptUntilTick = -1
     trackedEchoKey = ''
     trackedEchoLastRem = -1
     willParryEcho = false
@@ -307,6 +336,7 @@ export function createBot(options: BotOptions): Bot {
     outgoingEchoActive = false
     outgoingEchoReversed = false
     outgoingEchoLastRem = 0
+    oppParriedDuringOutgoing = false
   }
 
   const reset = (): void => {
@@ -359,24 +389,39 @@ export function createBot(options: BotOptions): Bot {
     if (p.oppPhase === 'parrying' && prevOppPhase !== 'parrying') {
       oppParrySeenCount += 1
     }
+    if (prevOppPhase === 'charging' && p.oppPhase === 'recovering') {
+      oppChargesSeen += 1
+      if (prevOppEchoArmed) {
+        oppEchoChargesSeen += 1
+        oppConsecEchoes += 1
+      } else {
+        oppConsecEchoes = 0
+      }
+    }
     prevOppPhase = p.oppPhase
+    prevOppEchoArmed = p.oppEchoArmed
 
     const echoTargetingOpp = p.echoTarget === opp
     if (echoTargetingOpp) {
+      if (!outgoingEchoActive) oppParriedDuringOutgoing = false
       outgoingEchoActive = true
       outgoingEchoReversed = p.echoReversed
       outgoingEchoLastRem = p.echoRemainingMs
+      if (p.oppPhase === 'parrying' && p.echoRemainingMs < 360) {
+        oppParriedDuringOutgoing = true
+      }
     } else if (outgoingEchoActive) {
       if (!outgoingEchoReversed && p.echoReversed && p.echoTarget === player) {
         oppEchoesFaced += 1
         oppEchoesParried += 1
       } else if (outgoingEchoLastRem < 260) {
         oppEchoesFaced += 1
-        if (outgoingEchoReversed && p.oppPhase === 'parrying') {
+        if (outgoingEchoReversed && (p.oppPhase === 'parrying' || oppParriedDuringOutgoing)) {
           oppEchoesParried += 1
         }
       }
       outgoingEchoActive = false
+      oppParriedDuringOutgoing = false
     }
   }
 
@@ -390,7 +435,17 @@ export function createBot(options: BotOptions): Bot {
     return Math.min(1, severity * confidence + zeroParryBonus)
   }
 
-  const updateEchoPlan = (p: PerceivedState, risk: number, oppNoParry: number): void => {
+  /** Détecte un rythme répétitif de charges longues à écho, sans info cachée. */
+  const getOppLongSpamSignal = (): number => {
+    if (oppEchoChargesSeen < 2) return 0
+    const echoRatio = oppEchoChargesSeen / Math.max(1, oppChargesSeen)
+    if (echoRatio < 0.65) return 0
+    const ratioFactor = (echoRatio - 0.65) / 0.35
+    const streakFactor = Math.min(1, oppConsecEchoes / 3)
+    return Math.min(1, ratioFactor * (0.6 + 0.4 * streakFactor))
+  }
+
+  const updateEchoPlan = (p: PerceivedState, risk: number, oppLongSpam: number): void => {
     if (p.echoTarget !== player) {
       trackedEchoKey = ''
       trackedEchoLastRem = -1
@@ -410,23 +465,26 @@ export function createBot(options: BotOptions): Bot {
       ? lerp(pp.counterParryWill, pp.counterParryWillMax, lp.parryDiscipline)
       : lerp(pp.parryWill, pp.parryWillMax, lp.parryDiscipline)
     const baseForget = p.echoReversed ? lp.counterParryForgetChance : lp.parryForgetChance
-    const punishFocus = 1 - oppNoParry * lp.adaptStrength * 0.35
-    const effectiveForget = Math.max(0.01, baseForget * (1 - risk * 0.18) * punishFocus)
-    const chanceToParry = Math.min(0.98, baseWill * (1 - effectiveForget) + oppNoParry * lp.adaptStrength * 0.12)
+
+    const readSignal = p.echoReversed ? oppLongSpam * 0.28 : oppLongSpam
+    const readFocus = 1 - readSignal * lp.longParryRead * 0.48
+    const effectiveForget = Math.max(0.01, baseForget * (1 - risk * 0.14) * readFocus)
+    const bonusChance = readSignal * lp.longParryRead * 0.14
+    const chanceToParry = Math.min(0.98, baseWill * (1 - effectiveForget) + bonusChance)
     willParryEcho = rand() < chanceToParry
 
     // L'écho vu dans `p` a déjà avancé de `delayMs` dans le présent.
     // On vise le milieu de la fenêtre de parade (300 ms), donc déclenchement ~145 ms avant impact réel.
-    const profileErrorMult = profile === 'defensive' ? 0.78 : profile === 'echo-master' && p.echoReversed ? 0.76 : 1.06
-    const error = triJitter(lp.timingErrorMs * profileErrorMult)
+    const profileErrorMult = profile === 'defensive' ? 0.86 : profile === 'echo-master' && p.echoReversed ? 0.72 : 1.02
+    const readErrorMult = 1 - readSignal * lp.longParryRead * 0.22
+    const error = triJitter(lp.timingErrorMs * profileErrorMult * readErrorMult)
     parryTriggerRemainingMs = delayMs + 145 + error
   }
 
-  const pickNextWaitTicks = (risk: number, oppNoParry: number): number => {
-    const riskScale = Math.max(0.4, 1 - risk * 0.4)
-    // Face à un adversaire qui ne pare jamais, le bot resserre son rythme pour le punir
-    const punishTempo = 1 - oppNoParry * lp.adaptStrength * 0.65
-    // Les profils patients gardent une cadence posée, légèrement plus vive aux niveaux élevés
+  const pickNextWaitTicks = (risk: number, oppNoParry: number, oppLongSpam: number): number => {
+    const riskScale = Math.max(0.45, 1 - risk * 0.36)
+    const tempoBoost = Math.max(oppNoParry * lp.adaptStrength * 0.22, oppLongSpam * lp.longCounterTempo)
+    const punishTempo = Math.max(0.18, 1 - tempoBoost)
     const pauseScale = Math.max(0.75, 1.05 - level * 0.06)
     const pauseAdd = pp.neutralPauseMs * pauseScale
     const minMs = (lp.hesitationMinMs * pp.cadenceMult + pauseAdd) * riskScale * punishTempo
@@ -434,7 +492,13 @@ export function createBot(options: BotOptions): Bot {
     return Math.max(0, Math.round(randRange(minMs, maxMs) / tickMs))
   }
 
-  const planCharge = (p: PerceivedState, risk: number, myLead: number, oppNoParry: number): void => {
+  const planCharge = (
+    p: PerceivedState,
+    risk: number,
+    myLead: number,
+    oppNoParry: number,
+    oppLongSpam: number,
+  ): void => {
     const hasEchoAlready = p.echoTarget !== null
     const projectedLead = myLead + (p.coreVel * dir) / defaultConfig.core.damping
     const edgeDanger = projectedLead < -0.82
@@ -445,7 +509,7 @@ export function createBot(options: BotOptions): Bot {
     if (!hasEchoAlready && !edgeDanger && !buzzerSoon) {
       const baseEcho = lerp(pp.echoChance, pp.echoChanceMax, lp.chargeSkill)
       let echoProb = baseEcho + lp.echoDiscipline * 0.35 + risk * 0.14
-      if (counterAttackPending) echoProb += 0.28
+      if (counterAttackPending) echoProb += 0.22
       if (oppNoParry > 0) echoProb += pp.adaptEchoBonus * lp.adaptStrength * oppNoParry
       if (myLead > 0.5) echoProb -= 0.1
       wantEcho = rand() < Math.min(0.95, Math.max(0.05, echoProb))
@@ -463,9 +527,12 @@ export function createBot(options: BotOptions): Bot {
       const cMax = lerp(pp.lowChargeMaxMs, pp.highChargeMaxMs, lp.chargeSkill)
       desiredMs = randRange(cMin, cMax)
       if (counterAttackPending) desiredMs += pp.counterAttackBoostMs
+      if (p.oppPhase === 'charging' && p.oppPhaseMs >= 550 && oppLongSpam > 0.2) {
+        desiredMs = Math.min(1460, desiredMs + 250 * lp.longCounterTempo)
+      }
       if (risk > 0.2) desiredMs += 110 * risk
       if (myLead > 0.45) desiredMs -= 70
-      const capMs = profile === 'aggressive' ? 1420 : 1485
+      const capMs = profile === 'aggressive' ? 1380 : 1485
       desiredMs = Math.min(capMs, Math.max(320, desiredMs))
     }
 
@@ -479,15 +546,15 @@ export function createBot(options: BotOptions): Bot {
 
     targetChargeTicks = Math.max(1, Math.round(desiredMs / tickMs))
 
-    // Décision de feinte (réduite si l'adversaire ne pare jamais)
+    // Décision de feinte uniquement à partir du niveau 3
     willFeint = false
     feintAtTicks = 0
-    if (!edgeDanger && !buzzerSoon && !counterAttackPending) {
+    if (level >= 3 && !edgeDanger && !buzzerSoon && !counterAttackPending) {
       const noParryReduction = 1 - oppNoParry * lp.adaptStrength * 0.75
       const feintProb = pp.feintChance * (1 - Math.max(0, risk) * 0.45) * noParryReduction
-      if (rand() < feintProb && targetChargeTicks > 30) {
+      if (rand() < feintProb && targetChargeTicks > 34) {
         willFeint = true
-        feintAtTicks = Math.round(randRange(280, Math.min(540, desiredMs - 120)) / tickMs)
+        feintAtTicks = Math.round(randRange(320, Math.min(620, desiredMs - 140)) / tickMs)
       }
     }
 
@@ -510,6 +577,7 @@ export function createBot(options: BotOptions): Bot {
     const p = pushAndReadDelayed(state)
     observeOpponent(p)
     const oppNoParry = getOppNoParrySignal()
+    const oppLongSpam = getOppLongSpamSignal()
 
     // Avantage territorial du bot : positif si le bot mène, négatif s'il perd
     const myLead = p.corePos * dir
@@ -526,7 +594,7 @@ export function createBot(options: BotOptions): Bot {
       counterAttackPending = true
     }
 
-    updateEchoPlan(p, risk, oppNoParry)
+    updateEchoPlan(p, risk, oppLongSpam)
 
     // Mise à jour de l'horloge interne du bot
     if (localPhase === 'charging') {
@@ -547,33 +615,58 @@ export function createBot(options: BotOptions): Bot {
     const echoThreatensMe = p.echoTarget === player
     const estRealEchoRemMs = echoThreatensMe ? p.echoRemainingMs - delayMs : Infinity
     const desiredParryRemMs = parryTriggerRemainingMs - delayMs
-    const releaseMarginMs = defaultConfig.charge.recoveryMs + Math.max(85, Math.min(230, desiredParryRemMs + 30))
+    const clampedParryRemMs = Math.max(85, Math.min(230, desiredParryRemMs + 30))
+    const releaseMarginMs = defaultConfig.charge.recoveryMs + clampedParryRemMs
+    const feintMarginMs = defaultConfig.feint.signalMs + clampedParryRemMs
 
     // 1. Si le bot est en train de charger
     if (localPhase === 'charging') {
-      if (echoThreatensMe && willParryEcho && !parryAttemptedForEcho && estRealEchoRemMs <= releaseMarginMs) {
-        // Aux niveaux élevés, si on est à quelques pas des 1500 ms et qu'il reste assez de marge pour parer, finir la pleine charge
-        const ticksToFull = echoTicks - localChargeTicks
-        const canFinishFull =
-          lp.tacticalSkill >= 0.7 &&
-          ticksToFull > 0 &&
-          ticksToFull <= 7 &&
-          estRealEchoRemMs - ticksToFull * tickMs >= defaultConfig.charge.recoveryMs + 65
-        if (!canFinishFull) {
+      if (echoThreatensMe && willParryEcho && !parryAttemptedForEcho) {
+        // À partir du niveau 3, feinter pour parer une charge encore faible garde la moitié de la charge
+        const curChargeMs = localChargeTicks * tickMs
+        if (
+          level >= 3 &&
+          curChargeMs >= 160 &&
+          curChargeMs <= 460 &&
+          estRealEchoRemMs <= feintMarginMs &&
+          estRealEchoRemMs >= defaultConfig.feint.signalMs + 45
+        ) {
+          localKeptTicks = Math.floor(localChargeTicks * defaultConfig.feint.keepRatio)
+          localKeptUntilTick = state.tick + feintTicks + feintKeepTicks
+          willFeint = false
           localPhase = 'cooldown'
-          cooldownTicks = chargeRecoveryTicks
+          cooldownTicks = feintTicks
           localChargeTicks = 0
-          return [{ player, type: 'chargeRelease' }]
+          waitTicks = 0
+          return [{ player, type: 'parry' }]
+        }
+
+        if (estRealEchoRemMs <= releaseMarginMs) {
+          // Aux niveaux élevés, si on est à quelques pas des 1500 ms et qu'il reste assez de marge pour parer, finir la pleine charge
+          const ticksToFull = echoTicks - localChargeTicks
+          const canFinishFull =
+            lp.tacticalSkill >= 0.7 &&
+            ticksToFull > 0 &&
+            ticksToFull <= 7 &&
+            estRealEchoRemMs - ticksToFull * tickMs >= defaultConfig.charge.recoveryMs + 65
+          if (!canFinishFull) {
+            localPhase = 'cooldown'
+            cooldownTicks = chargeRecoveryTicks
+            localChargeTicks = 0
+            return [{ player, type: 'chargeRelease' }]
+          }
         }
       }
 
-      // Feinte planifiée
+      // Feinte planifiée (niveau >= 3)
       if (willFeint && localChargeTicks >= feintAtTicks) {
+        localKeptTicks = Math.floor(localChargeTicks * defaultConfig.feint.keepRatio)
+        localKeptUntilTick = state.tick + feintTicks + feintKeepTicks
         willFeint = false
         localPhase = 'cooldown'
         cooldownTicks = feintTicks
         localChargeTicks = 0
-        waitTicks = Math.round(randRange(20, 80 + (5 - level) * 30) / tickMs)
+        waitTicks = Math.round(randRange(15, 65 + (5 - level) * 20) / tickMs)
         return [{ player, type: 'parry' }]
       }
 
@@ -582,7 +675,7 @@ export function createBot(options: BotOptions): Bot {
         localPhase = 'cooldown'
         cooldownTicks = chargeRecoveryTicks
         localChargeTicks = 0
-        waitTicks = pickNextWaitTicks(risk, oppNoParry)
+        waitTicks = pickNextWaitTicks(risk, oppNoParry, oppLongSpam)
         return [{ player, type: 'chargeRelease' }]
       }
 
@@ -611,19 +704,24 @@ export function createBot(options: BotOptions): Bot {
       }
     }
 
-    // Attente / hésitation entre deux actions
+    // Attente / hésitation entre deux actions (réduite pour contrer une charge longue adverse)
     if (waitTicks > 0) {
-      if (!(myLead < -0.55 && level >= 3)) {
+      const oppChargingLong = p.oppPhase === 'charging' && p.oppPhaseMs >= 650 && oppLongSpam > 0.2
+      if (oppChargingLong && rand() < 0.35 * lp.longCounterTempo) {
+        waitTicks = 0
+      } else if (!(myLead < -0.55 && level >= 3)) {
         waitTicks -= 1
         return []
+      } else {
+        waitTicks = 0
       }
-      waitTicks = 0
     }
 
-    // Lancer une nouvelle charge
-    planCharge(p, risk, myLead, oppNoParry)
+    // Lancer une nouvelle charge (en tenant compte d'une charge conservée après feinte)
+    planCharge(p, risk, myLead, oppNoParry, oppLongSpam)
     localPhase = 'charging'
-    localChargeTicks = 0
+    localChargeTicks = state.tick <= localKeptUntilTick ? localKeptTicks : 0
+    localKeptUntilTick = -1
     return [{ player, type: 'chargeStart' }]
   }
 

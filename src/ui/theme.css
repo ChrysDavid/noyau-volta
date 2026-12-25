@@ -54,6 +54,7 @@ html, body, #app { margin: 0; height: 100%; background: var(--night); overscroll
 /* Une phrase courte et le signe de la commande : tutoriel et démonstration */
 .say { display: flex; align-items: center; justify-content: center; gap: 0.5em; padding: 0 3vw; font-size: clamp(1.8em, 7.4vmin, 4.9em); }
 .say.long { font-size: clamp(1.6em, 6.2vmin, 4.1em); }
+@media (max-width: 640px) and (min-height: 461px) { .say { padding: 0 9vw; text-wrap: balance; } }
 .say .words { -webkit-text-stroke: 0.17em var(--night); paint-order: stroke fill; animation: word 0.22s ease-out; }
 @keyframes word { from { transform: translateY(0.25em); opacity: 0; } }
 
@@ -69,7 +70,7 @@ html, body, #app { margin: 0; height: 100%; background: var(--night); overscroll
 @keyframes press { 0%, 100% { transform: none; box-shadow: 0 0.14em 0 #a59b86, 0 0.14em 0 0.06em var(--night); } 45%, 60% { transform: translateY(0.12em); box-shadow: 0 0.02em 0 #a59b86, 0 0.02em 0 0.06em var(--night); } }
 @keyframes pop { to { transform: translateY(-0.16em); } }
 /* L'écho adverse : l'anneau se referme sur la commande, on pare quand il la touche */
-.say .ring { position: absolute; inset: calc(-0.05em - var(--e, 0) * 0.95em); border: 0.075em solid var(--core); border-radius: calc(0.2em + var(--e, 0) * 0.8em) calc(0.45em + var(--e, 0) * 0.8em); outline: 0.05em solid var(--night); opacity: 0; }
+.say .ring { position: absolute; inset: calc(-0.05em - min(var(--g, 0), 1) * 0.72em); border: 0.075em solid var(--core); border-radius: calc(0.2em + var(--g, 0) * 0.6em) calc(0.45em + var(--g, 0) * 0.6em); outline: 0.05em solid var(--night); opacity: 0; }
 .say .sign[data-threat] .ring { opacity: 1; }
 
 .nv :focus-visible { outline: 3px solid var(--kaolin); outline-offset: 3px; box-shadow: 0 0 0 3px var(--night); }

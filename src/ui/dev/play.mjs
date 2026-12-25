@@ -143,7 +143,7 @@ try {
     await page.locator('.lesson').waitFor()
     const read = () => page.evaluate(() => {
       const s = document.querySelector('.sign'), w = document.querySelector('.words')
-      return { move: s?.dataset.move, threat: Number(getComputedStyle(s ?? document.body).getPropertyValue('--e') || 0), words: w?.textContent, end: !!document.querySelector('.layer') }
+      return { move: s?.dataset.move, threat: s?.dataset.threat ? 1 : 0, words: w?.textContent, end: !!document.querySelector('.layer') }
     })
     let held = false, last = '', n = 0, missed = !process.env.RATER
     while (Date.now() - t0 < 60000) {

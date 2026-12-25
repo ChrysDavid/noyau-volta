@@ -22,6 +22,8 @@ export const defaultConfig = {
     /** Déplacement total du noyau pour une poussée légère, puis à pleine charge (atteinte à echoMs). */
     lightTravel: 0.04,
     fullTravel: 0.42,
+    /** Forme de la montée entre lightMs et echoMs : 1 = droite, plus petit = les charges moyennes rapportent plus. */
+    curve: 0.65,
     recoveryMs: 220,
     stunMs: 1000,
   },
@@ -33,9 +35,9 @@ export const defaultConfig = {
     /** Parade commencée moins de lateMs après l'impact : « trop tard ». */
     lateMs: 600,
   },
-  /** La charge annulée par une feinte est rendue en partie (keepRatio) si on recharge avant keepMs. */
+  /** La charge annulée par une feinte ou une parade est rendue en partie (keepRatio) si on recharge avant keepMs. */
   feint: { signalMs: 300, keepRatio: 0.5, keepMs: 1200 },
-  echo: { delayMs: 1500, reversedDelayMs: 900, ratio: 0.45, reversedRatio: 0.45 },
+  echo: { delayMs: 1500, reversedDelayMs: 900, ratio: 0.45, reversedRatio: 0.78 },
   /** Amortissement exponentiel (1/s) : déplacement total = vitesse / damping. */
   core: { damping: 3.2 },
   passivity: { afterMs: 3000, driftPerSec: 0.05 },
@@ -53,9 +55,9 @@ export const challenges: readonly Challenge[] = [
   { arena: 'vonkoro', profile: 'defensive', level: 1 },
   { arena: 'vonkoro', profile: 'echo-master', level: 2 },
   { arena: 'bassam', profile: 'aggressive', level: 2 },
-  { arena: 'bassam', profile: 'defensive', level: 3 },
   { arena: 'bassam', profile: 'echo-master', level: 3 },
-  { arena: 'ebrie', profile: 'aggressive', level: 4 },
+  { arena: 'bassam', profile: 'defensive', level: 3 },
   { arena: 'ebrie', profile: 'defensive', level: 4 },
+  { arena: 'ebrie', profile: 'aggressive', level: 4 },
   { arena: 'ebrie', profile: 'echo-master', level: 5 },
 ]

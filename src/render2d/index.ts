@@ -1,6 +1,7 @@
 import type { ArenaId, GameEvent, GameState, Quality } from '@/contracts'
 import type { ArenaRenderer, CueName, StateSource } from '@/render'
-import { CHAMPION_X, LANE, TEAM } from '@/render/layout'
+import { beats } from '@/render/cue'
+import { CHAMPION_X, HOOP_R, HOOP_Y, LANE, TEAM } from '@/render/layout'
 import { clamp, damp, lerp, smooth, Spring } from '@/render/util'
 import { Boat, HULL } from './boat'
 import type { Champion, Hide } from './champion'
@@ -157,6 +158,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
   function onEvent(e: GameEvent) {
     for (const c of champions) c.onEvent(e)
     for (const s of shields) s.onEvent(e)
+    for (const x of gauges) x.onEvent(e)
     referee.onEvent(e)
     boat.onEvent(e)
     echo.onEvent(e)
@@ -254,6 +256,12 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
       later()
     },
     coreOnScreen(out) {
+      if (out.of !== undefined) {
+        out.x = (shot.cx + (out.of ? 1 : -1) * CHAMPION_X * shot.s) / ratio
+        out.y = (shot.deck - HOOP_Y * shot.s) / ratio
+        out.r = (HOOP_R * shot.s) / ratio
+        return out
+      }
       out.x = (shot.cx + pos * LANE * shot.s) / ratio
       out.y = shot.core / ratio
       out.r = (0.78 * shot.s) / ratio
@@ -344,7 +352,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     const cx = pos * LANE * 100, cy = ((shot.core - shot.deck) / shot.s) * 100
     for (const i of [0, 1] as const) {
       const p = state.players[i], side = i ? -1 : 1
-      champions[i].update(p, { lookX: side * cx + STAND - 40, lookY: cy + 205 }, dt, calm)
+      champions[i].update(p, { lookX: side * cx + STAND - 40, lookY: cy + 205 }, dt, calm, state.phase === 'playing' && state.echo?.target === i ? beats(state.echo.remainingMs) : -1)
       gauges[i].update(p, dt)
       shields[i].update(p, dt)
       // Fête : pétales côté Terre, jets d'eau côté Eau

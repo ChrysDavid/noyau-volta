@@ -1,5 +1,6 @@
 import type { GameEvent, PlayerId, PlayerState } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
+import { LAST_BEAT } from '@/render/cue'
 import { clamp, damp, lerp, smooth, Spring } from '@/render/util'
 import { fill, Frame, line, type G } from './paint'
 
@@ -87,6 +88,7 @@ export abstract class Champion {
   protected readonly body = new Frame()
   protected readonly head = new Frame()
   private power = 0
+  private beat = 0
   private act: 'push' | 'miss' | null = null
 
   constructor(readonly id: PlayerId, private poses: Poses, private rest: Pose = REST) {
@@ -141,8 +143,18 @@ export abstract class Champion {
     }
   }
 
-  update(p: PlayerState, look: Stance, dt: number, calm: boolean) {
+  /** `beat` : temps battus par l'écho qui arrive sur lui, -1 sans écho. */
+  update(p: PlayerState, look: Stance, dt: number, calm: boolean, beat = -1) {
     const t = (this.time += dt)
+    if (beat > this.beat && beat > 0) {
+      const last = beat === LAST_BEAT
+      this.flash = Math.max(this.flash, last ? 1 : 0.55)
+      if (!calm) {
+        this.ch.squash.kick(last ? 1.3 : 0.8)
+        this.ch.ear.kick(last ? 7 : 4)
+      }
+    }
+    this.beat = beat
     this.calm = calm
     const w = this.weight
     const charging = p.phase === 'charging'

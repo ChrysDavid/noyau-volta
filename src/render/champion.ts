@@ -5,6 +5,7 @@ import {
 import type { GameEvent, PlayerId, PlayerState } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
 import { loadColor, loadModel, loadTexture } from './assets'
+import { LAST_BEAT } from './cue'
 import { CHAMPION_X, TEAM } from './layout'
 import type { Shared } from './shared'
 import { clamp, damp, lerp, patch, smooth, Spring } from './util'
@@ -178,6 +179,7 @@ export class Champion {
   private smile = 0
   /** Yeux fermés un instant quand il encaisse. */
   private wince = 0
+  private beat = 0
   private charge = 0
   private lid = 0.1
   private time = Math.random() * 9
@@ -307,10 +309,23 @@ export class Champion {
     if (e.type === 'countdown' || e.type === 'round-start') this.mood = 'play'
   }
 
-  /** `calm` : mouvement réduit, on garde les poses mais pas les oscillations. */
-  /** `tension` : position du noyau pendant la manche, sinon 0. `threat` : un écho arrive sur lui. */
-  update(p: PlayerState, coreX: number, dt: number, calm: boolean, tension = 0, threat = false) {
+  /**
+   * `calm` : mouvement réduit, on garde les poses mais pas les oscillations. `tension` : position du noyau pendant la manche, sinon 0.
+   * `beat` : temps battus par l'écho qui arrive sur lui, -1 sans écho.
+   */
+  update(p: PlayerState, coreX: number, dt: number, calm: boolean, tension = 0, beat = -1) {
     const t = (this.time += dt)
+    const threat = beat >= 0
+    if (beat > this.beat && beat > 0) {
+      // Il bat la mesure : un sursaut de lumière à chaque temps, le plus fort à l'instant de parer
+      const last = beat === LAST_BEAT
+      this.u.uFlash.value = Math.max(this.u.uFlash.value, last ? 0.5 : 0.26)
+      if (!calm) {
+        this.crouch.kick(last ? 1.3 : 0.8)
+        this.ears.kick(last ? 6 : 3)
+      }
+    }
+    this.beat = beat
     const E = this.elephant
     const charging = p.phase === 'charging'
     const over = charging ? smooth(echoMs, overloadMs, p.phaseMs) : 0

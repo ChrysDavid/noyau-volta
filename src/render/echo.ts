@@ -1,13 +1,14 @@
 import { Color, Mesh, PlaneGeometry, ShaderMaterial, type CanvasTexture } from 'three'
 import type { EchoState, GameEvent } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
+import { PRESS_MS } from './cue'
 import { DIGIT_W } from './digits'
 import { LANE, TEAM } from './layout'
 import type { Shared } from './shared'
 import { damp } from './util'
 
 const SIZE = 6.4
-/** Rayon où l'anneau rejoint le noyau : l'instant de la parade. */
+/** Rayon où l'anneau rejoint le noyau : la poussée part. */
 const LAND = 0.98
 /** Vitesse de fermeture (m par seconde restante). */
 const CLOSING = 0.95
@@ -115,7 +116,7 @@ export class EchoRing {
       u.uDir.value = e.dir
       u.uRem.value = e.remainingMs / 1000
       u.uTotal.value = e.totalMs / 1000
-      u.uParry.value = damp(u.uParry.value, e.remainingMs < defaultConfig.parry.activeMs ? 1 : 0, 30, dt)
+      u.uParry.value = damp(u.uParry.value, e.remainingMs <= PRESS_MS ? 1 : 0, 30, dt)
       u.uShift.value = e.power * defaultConfig.charge.fullTravel * LANE
     } else u.uRem.value = Math.max(0, u.uRem.value - dt)
     u.uAlpha.value = this.alpha
