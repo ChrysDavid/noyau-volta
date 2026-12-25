@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0b2423"/>
+  <!-- L'anneau d'écho, partagé entre les deux camps -->
+  <g fill="none" stroke-width="34">
+    <path d="M226 66A192 192 0 0 0 226 446" stroke="#f0713a"/>
+    <path d="M286 66A192 192 0 0 1 286 446" stroke="#22c3bc"/>
+  </g>
+  <!-- Le noyau : lumière tenue par des lames hélicoïdales -->
+  <clipPath id="l"><path d="M104 256C160 152 352 152 408 256 352 360 160 360 104 256Z"/></clipPath>
+  <path d="M104 256C160 152 352 152 408 256 352 360 160 360 104 256Z" fill="#ffe9ae"/>
+  <g clip-path="url(#l)" fill="none" stroke="#0b2423" stroke-width="30">
+    <path d="M84 170C150 190 148 322 214 346"/>
+    <path d="M160 158C240 190 262 322 344 354"/>
+    <path d="M292 164C358 188 360 318 430 342"/>
+  </g>
+  <path d="M104 256C160 152 352 152 408 256 352 360 160 360 104 256Z" fill="none" stroke="#fff6dd" stroke-width="10"/>
+  <rect x="245" y="138" width="22" height="236" rx="11" fill="#f6efe2" stroke="#0b2423" stroke-width="10"/>
+</svg>

@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Cuisson des ciels</title>
+<!-- Outil hors jeu : nuages volumetriques calcules une fois, exportes en image. Lance par bake-sky.mjs. -->
+<canvas id="c"></canvas>
+<script type="module">
+  const VS = `#version 300 es
+  in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`
+  const FS = `#version 300 es
+  precision highp float;
+  out vec4 o;
+  uniform vec2 uOff, uFull;      // tuile, taille totale
+  uniform vec4 uRange;           // azimut min/max, elevation min/max (radians)
+  uniform vec3 uSun;             // direction du soleil
+  uniform vec3 uSunCol, uZenith, uMid, uHorizon, uGlow, uAmbTop, uAmbLow, uHaze;
+  uniform vec4 uCloud;           // couverture, densite, base km, epaisseur km
+  uniform vec4 uCirrus;          // force, echelle x, echelle y, seuil
+  uniform vec4 uMisc;            // force du halo, etoiles, force de brume, graine
+  const float R = 900.0;
+
+  float h1(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+  vec3 h3(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+  float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*f*(f*(f*6.-15.)+10.);
+    return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),
+               mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z); }
+  const mat3 M = mat3(0.,.8,.6,-.8,.36,-.48,-.6,-.48,.64);
+  float fbm(vec3 p, int n){ float a=.5, s=0., t=0.; for(int i=0;i<n;i++){ s+=a*vn(p); t+=a; a*=.5; p=M*p*2.03+7.1; } return s/t; }
+  float worley(vec3 x){ vec3 i=floor(x), f=fract(x); float d=9.; for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){ vec3 g=vec3(a,b,c); vec3 r=g+h3(i+g)-f; d=min(d,dot(r,r)); } return 1.-min(sqrt(d),1.); }
+  float billow(vec3 p){ return worley(p)*.55 + worley(p*2.07+3.1)*.28 + worley(p*4.21+9.7)*.17; }
+
+  float density(vec3 p, bool fine){
+    float alt = length(p + vec3(0.,R,0.)) - R;
+    float h = (alt - uCloud.z) / uCloud.w;
+    if (h < 0. || h > 1.) return 0.;
+    vec3 q = p + uMisc.w * 37.;
+    float cov = smoothstep(1.-uCloud.x-.16, 1.-uCloud.x+.22, fbm(vec3(q.xz*.085, uMisc.w), 4));
+    if (cov < .02) return 0.;
+    float top = mix(.28, 1., cov * smoothstep(.2,.8,fbm(vec3(q.xz*.05, 4.+uMisc.w),2)));
+    float grad = smoothstep(0., .07, h) * smoothstep(top, top*.45, h);
+    float s = billow(q * vec3(.42,.50,.42)) * .72 + fbm(q*.30,3) * .36;
+    float d = s * grad - (1. - cov * .80);
+    if (fine && d > -.12) d -= (1. - billow(q * 2.1)) * .16 * (1.-.4*h) + (1.-worley(q*7.5)) * .05;
+    return clamp(d * 4.2, 0., 1.) * uCloud.y;
+  }
+  vec2 shell(vec3 d, float r){ float b = d.y * (R + .002); float c = (R+.002)*(R+.002) - (R+r)*(R+r); float q = b*b - c; return vec2(-b - sqrt(max(q,0.)), -b + sqrt(max(q,0.))); }
+  float hg(float c, float g){ return (1.-g*g) / pow(1.+g*g-2.*g*c, 1.5) * .0796; }
+
+  vec3 base(vec3 d){
+    float e = max(d.y, 0.);
+    vec3 c = mix(uHorizon, uMid, 1. - exp(-e * 7.5));
+    c = mix(c, uZenith, 1. - exp(-e * 2.1));
+    float s = max(dot(d, uSun), 0.);
+    float low = exp(-e * 4.);
+    c += uGlow * (pow(s, 5.) * .30 + pow(s, 24.) * .45 + pow(s, 160.) * .7) * uMisc.x * mix(.55, 1., low);
+    return c;
+  }
+  void main(){
+    vec2 uv = (gl_FragCoord.xy + uOff) / uFull;
+    float az = mix(uRange.x, uRange.y, uv.x), el = mix(uRange.z, uRange.w, uv.y);
+    vec3 d = vec3(sin(az)*cos(el), sin(el), -cos(az)*cos(el));
+    vec3 c = base(d);
+    if (uMisc.y > 0. && d.y > 0.) {
+      vec3 q = d * 210.; vec3 i = floor(q); vec3 r = h3(i); float m = h1(i + 5.);
+      float s = smoothstep(.16, .0, length(fract(q) - .5 - (r - .5) * .6)) * step(.985, m);
+      c += s * uMisc.y * smoothstep(.10, .42, d.y) * (.4 + r.x) * vec3(.85,.93,1.);
+    }
+    // Cirrus : voiles etires
+    if (uCirrus.x > 0. && d.y > .004) {
+      vec2 q = d.xz / (d.y + .10);
+      vec2 w = q + .55 * vec2(fbm(vec3(q*1.1, 3.+uMisc.w),4), fbm(vec3(q*1.1+5., 8.+uMisc.w),4));
+      float f = fbm(vec3(w * uCirrus.yz, 1.7+uMisc.w), 6);
+      float a = smoothstep(uCirrus.w, uCirrus.w + .34, f) * uCirrus.x * smoothstep(.004,.07,d.y);
+      float s = pow(max(dot(d,uSun),0.), 3.);
+      c = mix(c, uSunCol * (.42 + .75*s) + uAmbTop * .55, a);
+    }
+    // Cumulus : marche dans la couche
+    float T = 1.; vec3 L = vec3(0.); float dist = 0., wsum = 0.;
+    if (uCloud.x > 0. && d.y > -.004) {
+      float t0 = max(shell(d, uCloud.z).y, 0.), t1 = shell(d, uCloud.z + uCloud.w).y;
+      t1 = min(t1, t0 + 60.);
+      const int N = 150;
+      float dt = (t1 - t0) / float(N);
+      float t = t0 + dt * h1(vec3(gl_FragCoord.xy + uOff, 1.));
+      float mu = dot(d, uSun);
+      float ph = mix(hg(mu, .62), hg(mu, -.18), .45) * 9.;
+      for (int i = 0; i < N; i++) {
+        vec3 p = d * t;
+        float k = density(p, true);
+        if (k > .004) {
+          float od = 0., ls = .10;
+          vec3 q = p;
+          for (int j = 0; j < 7; j++) { q += uSun * ls; od += density(q, j < 2) * ls; ls *= 1.55; }
+          float h = clamp((length(p + vec3(0.,R,0.)) - R - uCloud.z) / uCloud.w, 0., 1.);
+          float beer = max(exp(-od * 5.5), exp(-od * 1.3) * .30);
+          float powder = 1. - exp(-k * 9. * dt * 6.);
+          vec3 S = uSunCol * beer * ph * mix(1., powder, .35) + mix(uAmbLow, uAmbTop, smoothstep(0.,.75,h));
+          float a = 1. - exp(-k * dt * 6.5);
+          L += T * a * S; dist += T * a * t; wsum += T * a; T *= 1. - a;
+          if (T < .01) break;
+        }
+        t += dt;
+      }
+      if (wsum > .001) {
+        float km = dist / wsum;
+        float hz = 1. - exp(-km * uMisc.z);
+        vec3 hazeC = mix(base(normalize(vec3(d.x, max(d.y, .012), d.z))), uHaze, .35);
+        L = mix(L / wsum, hazeC, hz) * (1. - T);
+        c = c * T + L;
+      }
+    }
+    c *= 1.; // lineaire, borne pour rester dans 8 bits
+    c = c / (1. + max(max(c.r, max(c.g, c.b)) - .92, 0.) * .8);
+    c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1./2.4)) - .055, step(.0031308, c));
+    c += (h1(vec3(gl_FragCoord.xy + uOff, 7.)) - .5) / 255.;
+    o = vec4(clamp(c, 0., 1.), 1.);
+  }`
+  const T = 256
+  const cv = document.getElementById('c')
+  cv.width = cv.height = T
+  const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, powerPreference: 'high-performance' })
+  const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x }
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr)
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr))
+  gl.useProgram(pr)
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'p'), 2, gl.FLOAT, false, 0, 0)
+  const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  const rad = Math.PI / 180
+  window.bake = (s, range, W, H) => {
+    const u = (n) => gl.getUniformLocation(pr, n)
+    const [a, e] = s.sun.map((x) => x * rad)
+    gl.uniform3f(u('uSun'), Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e))
+    const col = (n, [h, k = 1]) => gl.uniform3fv(u(n), lin(h).map((x) => x * k))
+    for (const n of ['SunCol', 'Zenith', 'Mid', 'Horizon', 'Glow', 'AmbTop', 'AmbLow', 'Haze']) col('u' + n, s[n])
+    gl.uniform4fv(u('uCloud'), s.cloud); gl.uniform4fv(u('uCirrus'), s.cirrus); gl.uniform4fv(u('uMisc'), s.misc)
+    gl.uniform4fv(u('uRange'), range.map((x) => x * rad)); gl.uniform2f(u('uFull'), W, H)
+    gl.viewport(0, 0, T, T)
+    const out = document.createElement('canvas'); out.width = W; out.height = H
+    const x = out.getContext('2d')
+    for (let j = 0; j < H; j += T) for (let i = 0; i < W; i += T) {
+      gl.uniform2f(u('uOff'), i, j); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish()
+      x.drawImage(cv, i, H - j - T)
+    }
+    return out.toDataURL('image/png')
+  }
+  window.ready = true
+</script>

@@ -9,3 +9,5 @@ graphify-out
 .env*
 *.blend1
 .idea/workspace.xml
+src/art/blender/_raw
+__pycache__
