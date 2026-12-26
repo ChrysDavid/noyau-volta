@@ -82,6 +82,7 @@ onBeforeUnmount(() => off())
     <Hud solo bare :touch="touch" :roles="['', '']" :cue="cue" :rest="action === 'charge' ? 'parry' : 'charge'" />
     <button class="btn skip" :class="{ offer: step === 'parry' && misses > 2 }" @click="emit('skip')">{{ t.learn.skip }}</button>
     <div class="head">
+      <div class="coach-title"><b>{{ t.learn.training }}</b><span>{{ t.learn.objective }}</span></div>
       <ol class="steps">
         <li v-for="(s, i) in STEPS" :key="s" :class="{ done: i < at, now: i === at }" :aria-current="i === at ? 'step' : undefined">
           <span class="dot"><Icon :name="i < at ? 'check' : ICON[s]" /></span>{{ t.learn.steps[s] }}
@@ -96,6 +97,7 @@ onBeforeUnmount(() => off())
       </p>
       <p v-if="cheer" :key="cheer" class="cheer" role="status">{{ cheer }}</p>
     </div>
+    <p v-if="!cheer" class="why">{{ t.learn.why[step] }}</p>
   </div>
 </template>
 
@@ -107,6 +109,10 @@ onBeforeUnmount(() => off())
 /* Après plusieurs essais, la sortie se montre sans presser */
 .skip.offer { border-color: var(--core); box-shadow: 0 0 0 4px var(--night), 0 0 0 6px var(--core); }
 .cheer { margin-top: -0.35em; padding: 0.3em 1em 0.36em; background: var(--night); border-radius: var(--hull); font-weight: 600; font-size: clamp(1.02em, 2.7vmin, 1.7em); text-align: center; text-wrap: balance; animation: word 0.22s ease-out; }
+
+.coach-title { display: grid; justify-items: center; gap: 0.1em; padding: 0.35em 1em; color: var(--kaolin); background: var(--night); border-radius: var(--hull); text-align: center; font-size: 0.96em; max-width: 64vw; }
+.coach-title b { color: var(--core); }
+.why { position: absolute; bottom: var(--bottom); left: 50%; transform: translateX(-50%); padding: 0.25em 0.8em; background: var(--night); border-radius: var(--hull); text-align: center; font-weight: 650; width: max-content; max-width: 54vw; text-wrap: balance; }
 
 /* Même coque suspendue que le tableau de marque */
 .head { position: absolute; inset: calc(var(--top) * 0.7) 0 auto; display: grid; justify-items: center; gap: clamp(8px, 2.6vmin, 30px); }
@@ -123,6 +129,10 @@ onBeforeUnmount(() => off())
   .steps { gap: 1.1em; padding-inline: 1.1em; }
 }
 @media (max-height: 460px) {
+  .head { gap: 4px; }
+  .coach-title { padding: 0.2em 0.65em; font-size: 0.82em; max-width: 50vw; }
+  .why { font-size: 0.9em; }
+  .skip { font-size: 0.8em; }
   .steps { gap: 0.9em; padding: 0.3em 1em 0.35em; }
   .steps li:not(.now) { gap: 0; font-size: 0; }
   .dot { font-size: 14px; }
