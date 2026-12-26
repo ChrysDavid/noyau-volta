@@ -129,13 +129,16 @@ async function start(s: MatchSetup | null) {
     starting.value = false
   }
 }
-const solo = (i: number) => start({ mode: 'solo', arena: challenges[i]!.arena, bot: { profile: challenges[i]!.profile, level: challenges[i]!.level }, challenge: i })
-const duel = (arena: ArenaId) => start({ mode: 'duel', arena })
+const solo = (i: number) => beforeMatch(() => start({ mode: 'solo', arena: challenges[i]!.arena, bot: { profile: challenges[i]!.profile, level: challenges[i]!.level }, challenge: i }))
+const duel = (arena: ArenaId) => beforeMatch(() => start({ mode: 'duel', arena }))
 
 // ───────────── Tutoriel ─────────────
-/** Première partie : le tutoriel ouvre la voie, puis le match suit. */
-let thenPlay = false
-const first = () => (progress.helpSeen ? solo(nextIndex.value) : learn(true))
+/** Toutes les entrées vers une première partie passent par le vrai tutoriel.
+ * Le choix de partie est conservé, même pour un duel local ou le stand. */
+type MatchContinuation = () => Promise<void>
+let thenPlay: MatchContinuation | null = null
+const beforeMatch = (then: MatchContinuation) => progress.helpSeen ? then() : learn(then)
+const first = () => solo(nextIndex.value)
 const play = () => (progress.introSeen ? first() : playIntro(first))
 
 // ───────────── Introduction ─────────────
@@ -160,9 +163,14 @@ function endIntro() {
   game.sync()
   afterIntro()
 }
-function learn(first = false) {
-  thenPlay = first
+function learn(then: MatchContinuation | null = null) {
+  thenPlay = then
   return start(null)
+}
+function continueLesson() {
+  const then = thenPlay
+  thenPlay = null
+  return then ? then() : quit()
 }
 function learned() {
   if (progress.helpSeen) return
@@ -171,7 +179,7 @@ function learned() {
 }
 function skipLesson() {
   learned()
-  return thenPlay ? solo(nextIndex.value) : quit()
+  return continueLesson()
 }
 function endLesson() {
   learned()
@@ -219,7 +227,8 @@ function quit() {
   paused.value = false
   panel.value = null
   keepScore()
-  if (lesson.value) learned()
+  // Quitter pendant une leçon n'est pas l'avoir réussie ou l'avoir explicitement passée.
+  thenPlay = null
   lesson.value = ''
   session.stop()
   ending = null
@@ -280,8 +289,15 @@ function setStand(on: boolean) {
   else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
   void nextTick(() => document.querySelector<HTMLElement>('.home .main')?.focus({ preventScroll: true }))
 }
-const playBooth = (p: BoothPlayers) => start(booth.start(p, performance.now()))
-const next = () => (stand.value && !lesson.value ? playBooth(booth.state.players ?? 'solo') : solo(nextIndex.value))
+const playBooth = (p: BoothPlayers) => beforeMatch(() => start(booth.start(p, performance.now())))
+function next() {
+  if (lesson.value) {
+    // Une leçon lancée depuis l'accueil n'a pas de match sélectionné.
+    if (!thenPlay) return stand.value ? playBooth('solo') : solo(nextIndex.value)
+    return continueLesson()
+  }
+  return stand.value ? playBooth(booth.state.players ?? 'solo') : solo(nextIndex.value)
+}
 
 function startShow() {
   if (!renderer || !ready.value || starting.value) return
@@ -477,7 +493,7 @@ onBeforeUnmount(() => {
           </div>
           <nav>
             <button class="btn quiet" @click="open('settings')">{{ t.home.settings }}</button>
-            <button class="btn quiet" @click="learn()">{{ t.learn.name }}</button>
+            <button class="btn quiet learn-link" @click="learn()"><Icon name="charge" />{{ t.learn.name }}</button>
             <button class="btn quiet" @click="open('scores')">{{ x.scores.title }}</button>
             <button class="btn quiet" @click="setStand(false)">{{ x.booth.leave }}</button>
             <button class="btn quiet" :lang="settings.lang === 'fr' ? 'en' : 'fr'" @click="game.save({ lang: settings.lang === 'fr' ? 'en' : 'fr' })">{{ settings.lang === 'fr' ? 'English' : 'Français' }}</button>
@@ -492,7 +508,7 @@ onBeforeUnmount(() => {
           </div>
           <nav>
             <button class="btn quiet" @click="open('settings')">{{ t.home.settings }}</button>
-            <button class="btn quiet" @click="learn()">{{ t.learn.name }}</button>
+            <button class="btn quiet learn-link" @click="learn()"><Icon name="charge" />{{ t.learn.name }}</button>
             <button class="btn quiet" @click="open('scores')">{{ x.scores.title }}</button>
             <button class="btn quiet" @click="setStand(true)">{{ x.booth.title }}</button>
             <button class="btn quiet" @click="open('credits')">{{ t.home.credits }}</button>
@@ -510,7 +526,7 @@ onBeforeUnmount(() => {
     <Intro v-else-if="screen === 'intro'" :line="story" @skip="endIntro" />
 
     <template v-else>
-      <Lesson v-if="lesson" :touch="touch" :ended="lesson === 'done'" :inert="paused || lesson === 'done'" @skip="skipLesson" @done="endLesson" />
+      <Lesson v-if="lesson" :touch="touch" :ended="lesson === 'done'" :inert="paused || starting || lesson === 'done'" @skip="skipLesson" @done="endLesson" />
       <Hud v-else :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome, off: starting }" :inert="paused || !!outcome || starting" @pause="pause" />
       <MatchMenu v-if="(paused && !lost) || outcome || lesson === 'done'" :key="outcome || lesson === 'done' ? 'fin' : 'pause'" :outcome="outcome" :lesson="lesson" :signed="signed"
         :stand="stand && !lesson && outcome ? { level: setup?.bot?.level ?? 1, max: BOOTH_MAX_LEVEL, solo: !!setup?.bot, back, next: BOOTH_ARENAS[booth.state.matches % BOOTH_ARENAS.length]! } : null" :inert="!!panel" @resume="resume" @replay="replay" @next="next" @sign="open('scores')" @settings="open('settings')" @quit="quit" />
@@ -557,9 +573,12 @@ onBeforeUnmount(() => {
 .call { padding: 0.5em 1.3em 0.55em; background: var(--core); color: var(--night); border-radius: var(--hull); font-size: clamp(1.4em, 4.2vmin, 2.6em); animation: call 1.6s ease-in-out infinite; }
 @keyframes call { 50% { transform: scale(1.05); } }
 nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em; }
+nav .btn.learn-link { border: 1px solid var(--core); color: var(--core); font-weight: 750; }
+.learn-link svg { width: 1.15em; height: 1.15em; }
 .wait { position: absolute; left: 50%; bottom: 46%; transform: translateX(-50%); padding: 0.6em 1.2em; background: var(--night); border-radius: var(--hull); z-index: 40; font-weight: 600; }
 .wait.ask { display: flex; align-items: center; gap: 1em; padding: 0.5em 0.5em 0.5em 1.3em; white-space: nowrap; }
 .rotate { position: absolute; inset: 0; z-index: 60; display: grid; align-content: center; justify-items: center; gap: 0.8em; background: var(--night); text-align: center; font-size: 1.2em; }
+.rotate p { max-width: 28em; padding-inline: 1em; }
 .rotate svg { width: 5em; height: 5em; color: var(--core); }
 /* Fenêtre étroite : Jouer d'abord, sur toute la largeur, les deux autres dessous */
 @media (max-width: 760px) and (min-height: 461px) {

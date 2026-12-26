@@ -78,8 +78,11 @@ export const fr = {
   /** Tutoriel : un geste par étape, cinq mots au plus. */
   learn: {
     name: 'Tutoriel',
-    first: 'Trois gestes, puis le match',
-    skip: 'Passer',
+    first: 'Tutoriel pratique, puis le match',
+    skip: 'Passer le tutoriel',
+    training: 'Entraînement guidé',
+    objective: 'But : pousse le noyau jusqu’au bord adverse.',
+    why: { push: 'La charge pousse le noyau vers l’adversaire.', echo: 'Une charge longue crée une deuxième poussée.', parry: 'Renvoie l’écho adverse au bon moment.' },
     steps: { push: 'Pousser', echo: 'Écho', parry: 'Parer' },
     say: {
       push: { press: 'Appuie et maintiens', hold: 'Encore un peu', release: 'Relâche !', 'too-short': 'Trop court, maintiens plus longtemps', overload: 'Trop long, relâche plus tôt', success: 'Bien poussé !' },
@@ -174,7 +177,7 @@ export const fr = {
     art: 'Modèles, textures, ciels et sons créés pour ce jeu.',
   },
   common: { close: 'Fermer', on: 'Oui', off: 'Non' },
-  rotate: { title: 'Tourne ton téléphone', text: 'Le duel se joue en paysage.' },
+  rotate: { title: 'Tourne ton téléphone', text: 'Active la rotation automatique dans les réglages rapides, puis tourne ton téléphone à l’horizontale.' },
   scene: { lost: 'L’affichage a été interrompu. Il revient tout seul.', missing: 'Le décor n’a pas pu se charger.', reload: 'Recharger', flat: 'Affichage en 2D : cet appareil ne lance pas la 3D.' },
 }
 export type Messages = typeof fr

@@ -76,8 +76,11 @@ export const en: Messages = {
   intro: { label: 'Introduction', brothers: 'Two brothers fight over land and water.', referee: 'The hyena settles it: one core, one duel.', again: 'Watch the introduction again' },
   learn: {
     name: 'Tutorial',
-    first: 'Three moves, then the match',
-    skip: 'Skip',
+    first: 'Hands-on tutorial, then the match',
+    skip: 'Skip tutorial',
+    training: 'Guided practice',
+    objective: 'Goal: push the core to the rival edge.',
+    why: { push: 'Charging pushes the core towards your opponent.', echo: 'A long charge creates a second push.', parry: 'Send the rival echo back at the right moment.' },
     steps: { push: 'Push', echo: 'Echo', parry: 'Parry' },
     say: {
       push: { press: 'Press and hold', hold: 'A little longer', release: 'Let go!', 'too-short': 'Too short, hold longer', overload: 'Too long, let go sooner', success: 'Good push!' },
@@ -169,6 +172,6 @@ export const en: Messages = {
     art: 'Models, textures, skies and sounds made for this game.',
   },
   common: { close: 'Close', on: 'Yes', off: 'No' },
-  rotate: { title: 'Turn your phone', text: 'The duel plays in landscape.' },
+  rotate: { title: 'Turn your phone', text: 'Enable auto-rotate in your quick settings, then turn your phone sideways.' },
   scene: { lost: 'The picture was interrupted. It comes back by itself.', missing: 'The scenery could not load.', reload: 'Reload', flat: 'Showing in 2D: this device does not run the 3D.' },
 }
