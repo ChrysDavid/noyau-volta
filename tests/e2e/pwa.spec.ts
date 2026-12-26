@@ -23,6 +23,6 @@ test('précache complet, puis hors ligne : accueil et un duel à Ébrié', async
     await expect(page.locator('.clock')).not.toHaveText('25', { timeout: 15_000 })
     await quit(page)
   }
-  // favicon.ico n'est pas précaché (bug connu, voir QA-001) : son échec hors ligne est ignoré ici
-  expect(problems.filter((p) => !p.includes('ERR_INTERNET_DISCONNECTED'))).toEqual([])
+  // Tout vient du cache : aucun fichier ne doit manquer, image ou icône comprise
+  expect(problems).toEqual([])
 })

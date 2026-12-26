@@ -19,5 +19,5 @@
 | LOGIC-003 | intégré | D | Gemini Neon High (agy) | src/game/bots, config | reports/LOGIC-003.md |
 | LOGIC-004 | intégré | D | Gemini Neon High (agy) | src/game/bots | bots et neuf défis recalés, reports/LOGIC-004.md |
 | TUTO-002 | intégré, à écouter | D2 | Gemini Neon High (agy) | src/game/tutorial, src/audio | reports/TUTO-002.md |
-| ART-003 | en cours | B | Claude Opus 5.6, effort max | rendu 3D et 2D, interface | reports/ART-003.md |
-| QA-003 | en cours | C | Claude Sonnet 5.6, medium | tests/e2e, reports | recette finale |
+| ART-003 | intégré | B | Claude Opus 5.6, effort max | rendu 3D et 2D, interface | reports/ART-003.md |
+| QA-003 | terminé, aucun P0/P1/P2 | C | Claude Sonnet 5.6, medium | tests/e2e, reports | recette finale |

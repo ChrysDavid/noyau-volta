@@ -9,7 +9,7 @@ for (let i = 0; i < Number(n); i++) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   await seed(context)
   const page = await context.newPage()
-  await page.goto(URL_APP); await ready(page); await duel(page, i % 1)
+  await page.goto(URL_APP); await ready(page); await page.getByRole('button', { name: /À deux/ }).click(); await page.waitForTimeout(800); await page.locator('.sheet li .btn').first().click({ force: true }); await page.locator('.hud').waitFor(); await ready(page)
   await page.waitForTimeout(3200)
   await page.evaluate(() => {
     const t = (window.t = {})

@@ -19,3 +19,6 @@
 
 ## Jamais testé
 - Vrai téléphone, iPhone, Safari, Firefox, installation, sons écoutés par une personne, vrais joueurs.
+
+## 25 décembre 2026, version finale
+166 tests de code et 15 tests navigateur réussis. Détail et limites : reports/FINAL-001.md et reports/QA-003.md.

@@ -62,6 +62,9 @@ const essais = {
       const c = await b.newContext({ ...devices[profil], locale: 'fr-FR' }), p = await c.newPage()
       const log = watch(p)
       await seed(p, data); await p.goto(url); await ready(p)
+      // Tenu debout, le jeu demande de tourner le téléphone ; une fois tourné, on joue
+      const tourner = p.getByText('Tourne ton téléphone'), debout = await tourner.isVisible()
+      if (debout) { await shot(p, 'pixel-7-debout'); await p.setViewportSize(devices['Pixel 7 landscape'].viewport); await tourner.waitFor({ state: 'hidden' }) }
       const cdp = await c.newCDPSession(p), doigts = new Map()
       const toucher = async (id, sel) => { const k = await p.locator(sel).boundingBox(); doigts.set(id, { id, x: k.x + k.width / 2, y: k.y + k.height / 2 }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...doigts.values()] }) }
       const lever = async (id) => { const d = doigts.get(id); doigts.delete(id); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [d] }) }
@@ -78,7 +81,7 @@ const essais = {
         await p.waitForTimeout(120); if (doigts.has(2)) await lever(2); await p.waitForTimeout(1100); if (doigts.has(1)) await lever(1); await p.waitForTimeout(260)
       }
       const texte = (await fin.innerText()).replace(/\n+/g, ' | ').slice(0, 70); await shot(p, `${profil.replace(/ /g, '-').toLowerCase()}-resultat`)
-      dit(`tactile simulé ${profil}`, { ensemble, unSeul, feinte, fin: texte, erreurs: log }); await c.close()
+      dit(`tactile simulé ${profil}`, { debout, ensemble, unSeul, feinte, fin: texte, erreurs: log }); await c.close()
     }
     await b.close()
   },
@@ -91,7 +94,8 @@ const essais = {
     await shot(p, 'horsligne-1-cache-pret')
     await c.setOffline(true); await p.close(); await c.close()
     ;({ c, p } = await ouvrir())
-    const log = watch(p)
+    const log = watch(p), manquants = []
+    c.on('requestfailed', (r) => !r.url().includes('nexiste-pas') && !r.serviceWorker() && manquants.push(r.url().split('/').pop()))
     await c.setOffline(true)
     const reseau = await p.evaluate(() => navigator.onLine)
     await p.goto(url); await ready(p)
@@ -101,7 +105,7 @@ const essais = {
     const r = await rendu(p); await shot(p, 'horsligne-3-match')
     const fin = await finish(p); await shot(p, 'horsligne-4-resultat')
     const s = await saved(p)
-    dit('hors ligne réel, solo', { pret, cache, enLigne: reseau, coupe, r: r.contexte, fin: fin.slice(0, 70), scores: s.scores.length, erreurs: log })
+    dit('hors ligne réel, solo', { pret, cache, enLigne: reseau, coupe, r: r.contexte, fin: fin.slice(0, 70), scores: s.scores.length, manquants, erreurs: log })
     await c.close(); rmSync(profil, { recursive: true, force: true })
   },
 }

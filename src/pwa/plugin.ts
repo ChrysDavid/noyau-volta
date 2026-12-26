@@ -60,6 +60,7 @@ export const createPwaOptions = (getOutDir: () => string | undefined): Partial<V
   manifest: pwaManifest,
   devOptions: { enabled: false },
   workbox: {
+    importScripts: ['sw-vary.js'],
     globPatterns: [PRECACHE_GLOB],
     maximumFileSizeToCacheInBytes: MAX_PRECACHE_BYTES,
     cleanupOutdatedCaches: true,

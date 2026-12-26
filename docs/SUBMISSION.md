@@ -30,9 +30,9 @@ Freely inspired by a Siti tale from Vonkoro, Côte d'Ivoire (with a fictional wo
 - **Automatic Canvas 2D fallback (`src/app/renderer.ts`, `src/render2d`):** If WebGL 2 is missing, the 3D scene fails to load, the graphics context is lost for more than 1.5 s, or frames stay slow in auto quality, the same match continues in a fully drawn 2D version. Rules, bots and scores are identical because the engine never depends on the renderer.
 - **Verification & quality assurance:**
   - Independent cross-audit (`docs/reports/REVIEW-001.md`) identified 0 P0/P1 issues and 5 P2 discrepancies proven by unit tests (1 kept by design with clarified rules, 4 fixed).
-  - Node unit test suite (`docs/TEST_REPORT.md` + `DEMO-001`): 97 tests (core, input, review, PWA, storage, audio) + 11 bot/strategy tests + 4 demo tests (exact post-run total in `docs/reports/DEMO-001.md`).
+  - Automated tests on 25 December 2026: 166 unit tests and 15 browser tests pass (`docs/reports/FINAL-001.md`).
   - Scripted production-build runs in Chromium 1243 on Intel Iris Xe (`docs/reports/ART-001.md`): full solo matches (including pause, resume, rematch), full local duels, settings persistence/reset, and panel navigation completed with zero console errors at `1920×1080` (keyboard) and `844×390` (simulated touch). Production `dist` bundle weighs 6 MB.
-  - Browser checks on a production build (`docs/reports/QA-001.md`): offline play with the server stopped, simulated four-finger touch, 20 chained matches, several screen sizes. The 3 minor defects found were fixed; the re-check is `QA-002` (`TO CONFIRM`).
+  - Browser checks on a production build (`docs/reports/QA-001.md`): offline play with the server stopped, simulated four-finger touch, 20 chained matches, several screen sizes. All defects rated P2 or higher were fixed, and the last full pass found none (`docs/reports/QA-003.md`).
   - *Not tested yet (`TO CONFIRM`):* real phones, Safari, Firefox, and sound listened to by a person.
 
 ### JetBrains & Development Workflow
@@ -56,7 +56,7 @@ Freely inspired by a Siti tale from Vonkoro, Côte d'Ivoire (with a fictional wo
 - **Three finished arenas:** Vonkoro by day, Grand-Bassam at sunset and the Ébrié lagoon at night each have their own scenery, in both 3D and 2D.
 - **Story and staging:** a skippable introduction, a hyena referee who opens rounds and names the winner, and expressive champions.
 - **Event screens:** daily leaderboard, booth mode that returns to the welcome screen by itself, and an offline status panel.
-- **Measured on one laptop (Intel Iris Xe):** 3D stays under 250k triangles with 49–59 draw calls at 1080p in medium quality. The 2D version without WebGL, at 1280×720, runs at 52–60 fps depending on the arena; with the processor slowed four times it drops to 5–29 fps. Final 3D frame rates: `TO CONFIRM` (`QA-002`).
+- **Measured on one laptop (Intel Iris Xe):** 3D stays under 250k triangles with 49–59 draw calls at 1080p in medium quality. The 2D version without WebGL, at 1280×720, runs at 52–60 fps depending on the arena; with the processor slowed four times it drops to 5–29 fps. In the final check, 3D ran at 60 fps at 1080p.
 
 ---
 
