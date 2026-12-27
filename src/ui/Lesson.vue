@@ -122,6 +122,11 @@ onBeforeUnmount(() => off())
   .skip { top: auto; bottom: var(--bottom); }
   .steps { gap: 1.1em; padding-inline: 1.1em; }
 }
+/* Sur une fenêtre de bureau verticale, les deux commandes clavier sont
+   à gauche : le texte doit remonter au-dessus de leurs touches et halos. */
+@media (max-width: 640px) and (orientation: portrait) and (pointer: fine) {
+  .why { bottom: calc(var(--bottom) + clamp(112px, 18vmin, 160px)); max-width: calc(100vw - var(--left) - var(--right)); }
+}
 @media (max-height: 460px) {
   .head { gap: 4px; }
   .coach-title { padding: 0.2em 0.65em; font-size: 0.82em; max-width: 50vw; }

@@ -379,8 +379,9 @@ function watchStand() {
   const idle = now - stirred
   if (screen.value === 'match') {
     // Partie abandonnée, pause ou tutoriel oubliés : la borne se libère comme après un résultat
-    if (booth.tick(now) || idle > BOOTH_IDLE_MS) return quit()
     const left = booth.idleRemainingMs(now)
+    // Le temps de signature est indépendant de l'inactivité pendant la manche.
+    if (left !== null ? booth.tick(now) : idle > BOOTH_IDLE_MS) return quit()
     back.value = left !== null && left <= 10_000 ? Math.ceil(left / 1000) : null
   } else if (panel.value) {
     if (idle > BOOTH_IDLE_MS) close()
@@ -430,6 +431,8 @@ function onEvent(e: GameEvent, s: GameState) {
   // Le champion gagnant a le temps de fêter avant le panneau
   timer = window.setTimeout(() => {
     outcome.value = res
+    // Les 20 s commencent à l'affichage, pas pendant la célébration.
+    if (stand.value) booth.touch(performance.now())
     if (unlocked) audio.ui('unlock')
   }, 1500)
 }
