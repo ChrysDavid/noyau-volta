@@ -116,8 +116,9 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
         <p v-if="o.reason" class="round-reason">{{ t.play.reason[o.reason] }}</p>
         <div v-if="o.score && o.score.points > 0" class="points">
           <p class="sum"><span class="display tnum" :aria-label="`${o.score.points} ${t.result.points}`">{{ nf.format(o.score.points) }}</span><small>{{ t.result.points }}</small></p>
-          <button v-if="signed == null" class="btn" @click="emit('sign')">{{ x.scores.sign }}</button>
-          <p v-else class="signed"><Icon name="check" />{{ signed ? x.scores.signed(signed) : x.scores.saved }}</p>
+          <button v-if="signed == null && o.rank !== null" class="btn" @click="emit('sign')">{{ x.scores.sign }}</button>
+          <p v-else-if="signed != null" class="signed"><Icon name="check" />{{ signed ? x.scores.signed(signed) : x.scores.saved }}</p>
+          <p v-else class="outside" role="status">{{ x.scores.outside20 }}</p>
           <p v-if="o.rank || chase" class="rank"><b v-if="o.rank">{{ x.scores.rank(o.rank) }}</b><small v-if="o.category">{{ categoryLabel(o.category, game.settings.lang) }}</small><span v-if="chase">{{ chase }}</span></p>
           <dl>
             <div v-for="l in lines" :key="l.name"><dt>{{ l.name }}</dt><dd class="tnum">{{ l.calc }}</dd></div>
@@ -206,6 +207,7 @@ h2 { font-size: clamp(2em, 7.4vmin, 3.6em); font-weight: 900; }
 .new b { color: var(--core); }
 @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(-8px); } }
 .signed { display: flex; align-items: center; gap: 0.4em; font-weight: 650; }
+.outside { color: var(--mist); font-size: .92em; }
 /* Le détail du calcul, seulement s'il y a la place */
 dl { grid-column: 1 / -1; margin-top: 0.35em; font-size: 0.92em; }
 @media (max-height: 799px), (max-width: 640px) { dl { display: none; } }

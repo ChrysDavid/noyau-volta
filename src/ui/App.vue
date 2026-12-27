@@ -414,7 +414,7 @@ function onEvent(e: GameEvent, s: GameState) {
   const rank = points ? board.filter((r) => r.points >= points).length + 1 : null
   const above = points ? board.findLastIndex((r) => r.points > points) : -1
   if (!solo && e.winner !== null) series[e.winner]++
-  pending.value = points ? { points, mode: m.mode, category } : null
+  pending.value = points && rank !== null && rank <= 20 ? { points, mode: m.mode, category } : null
   signed.value = null
   if (stand.value) booth.finish(e.winner, performance.now())
   const res: Outcome = {
