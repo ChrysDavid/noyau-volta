@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { ArenaId, PlayerId } from '@/contracts'
+import { computed, onMounted, ref } from 'vue'
+import type { ArenaId, GameEvent, PlayerId, ScoreCategory } from '@/contracts'
 import { challenges, defaultConfig } from '@/contracts/config'
 import { useI18n } from '@/i18n'
 import { extra } from '@/i18n/extra'
@@ -8,7 +8,7 @@ import { useGame } from './context'
 import type { Moment } from './highlight'
 import Icon from './Icon.vue'
 import { preview } from './previews'
-import { POINTS, type Score } from './score'
+import { categoryLabel, POINTS, type Score } from './score'
 import Steps from './Steps.vue'
 
 /** Pause et résultat : même place, même forme. Le panneau se met du côté du perdant pour laisser voir la victoire. */
@@ -23,6 +23,8 @@ export interface Outcome {
   finished: boolean
   /** Rang du score aujourd'hui, nul s'il n'entre pas au classement. */
   rank: number | null
+  category?: ScoreCategory
+  reason?: Extract<GameEvent, { type: 'round-over' }>['reason'] | null
   /** Le défi vient d'être gagné pour la première fois. */
   fresh: boolean
   moment: Moment | null
@@ -43,7 +45,7 @@ export interface Stand {
   next: ArenaId
 }
 /** `lesson` : 'on' pendant le tutoriel, 'done' quand les trois gestes sont acquis. */
-const props = defineProps<{ outcome: Outcome | null; lesson?: '' | 'on' | 'done'; stand?: Stand | null; signed?: string | null }>()
+const props = defineProps<{ outcome: Outcome | null; lesson?: '' | 'on' | 'done'; stand?: Stand | null; signed?: string | null; boothMode?: boolean }>()
 const emit = defineEmits<{ resume: []; replay: []; next: []; settings: []; quit: []; sign: [] }>()
 const t = useI18n()
 const game = useGame()
@@ -100,22 +102,7 @@ const ahead = computed(() => {
   const to = challenges[next]!.arena
   return { kind: 'shut', arena: to, title: r.left(next - c), text: r.toOpen[to] } as const
 })
-// Les points montent vite, puis se posent
-const shown = ref(0)
-let raf = 0
-onMounted(() => {
-  const goal = o.value?.score?.points ?? 0
-  if (!goal || game.settings.reducedMotion) return void (shown.value = goal)
-  const from = performance.now() + 250
-  const roll = (now: number) => {
-    const k = Math.min(Math.max((now - from) / 650, 0), 1)
-    shown.value = Math.round((goal * (1 - (1 - k) ** 3)) / 10) * 10
-    if (k < 1) raf = requestAnimationFrame(roll)
-    else shown.value = goal
-  }
-  raf = requestAnimationFrame(roll)
-})
-onBeforeUnmount(() => cancelAnimationFrame(raf))
+// Le total réel est lisible dès l'affichage : aucune animation de 0 à N ne peut être confondue avec un score nul.
 // Délai : une touche de jeu encore enfoncée ne doit pas valider l'écran
 onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.value || props.lesson === 'done' ? 500 : 0))
 </script>
@@ -126,16 +113,18 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
       <h2 class="display">{{ title }}</h2>
       <div v-if="o" class="told">
         <p class="rounds"><span class="display tnum">{{ t.result.score(o.rounds[0], o.rounds[1]) }}</span><span v-if="stand?.solo">{{ x.booth.level(stand.level, stand.max) }}</span><span v-else-if="o.series" class="tnum">{{ t.result.series(...o.series) }}</span></p>
+        <p v-if="o.reason" class="round-reason">{{ t.play.reason[o.reason] }}</p>
         <div v-if="o.score && o.score.points > 0" class="points">
-          <p class="sum"><span class="display tnum" :aria-label="`${o.score.points} ${t.result.points}`">{{ nf.format(shown) }}</span><small>{{ t.result.points }}</small></p>
-          <button v-if="signed == null" class="btn" @click="emit('sign')">{{ x.scores.sign }}</button>
-          <p v-else class="signed"><Icon name="check" />{{ signed ? x.scores.signed(signed) : x.scores.saved }}</p>
-          <p v-if="o.rank || chase" class="rank"><b v-if="o.rank">{{ x.scores.rank(o.rank) }}</b><span v-if="chase">{{ chase }}</span></p>
+          <p class="sum"><span class="display tnum" :aria-label="`${o.score.points} ${t.result.points}`">{{ nf.format(o.score.points) }}</span><small>{{ t.result.points }}</small></p>
+          <button v-if="signed == null && o.rank !== null" class="btn" @click="emit('sign')">{{ x.scores.sign }}</button>
+          <p v-else-if="signed != null" class="signed"><Icon name="check" />{{ signed ? x.scores.signed(signed) : x.scores.saved }}</p>
+          <p v-else class="outside" role="status">{{ x.scores.outside20 }}</p>
+          <p v-if="o.rank || chase" class="rank"><b v-if="o.rank">{{ x.scores.rank(o.rank) }}</b><small v-if="o.category">{{ categoryLabel(o.category, game.settings.lang) }}</small><span v-if="chase">{{ chase }}</span></p>
           <dl>
             <div v-for="l in lines" :key="l.name"><dt>{{ l.name }}</dt><dd class="tnum">{{ l.calc }}</dd></div>
           </dl>
         </div>
-        <p v-else-if="chase" class="rank alone">{{ chase }}</p>
+        <p v-else-if="chase" class="rank alone"><small v-if="o.category">{{ categoryLabel(o.category, game.settings.lang) }}</small>{{ chase }}</p>
         <p v-if="told" class="fact"><Icon :name="told.icon" /><span class="two"><b>{{ told.text }}</b><small>{{ told.who }}</small></span></p>
         <p v-if="tip" class="note">{{ tip }}</p>
       </div>
@@ -156,7 +145,7 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
       </div>
       <template v-else-if="lesson === 'done'">
         <p class="note">{{ t.learn.goal }}</p>
-        <p class="note memo"><Icon name="feint" /><span>{{ t.memo.after }}</span></p>
+        <p class="note memo"><Icon name="feint" /><span><b>{{ t.play.fake }}</b> {{ t.memo.feint(keptPct) }}</span></p>
         <div class="acts">
           <button ref="main" class="btn main" @click="emit('next')">{{ t.home.play }}</button>
           <button class="btn" @click="emit('replay')">{{ t.learn.again }}</button>
@@ -167,7 +156,7 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
         <div class="acts">
           <button ref="main" class="btn main" @click="emit('resume')">{{ t.pause.resume }}</button>
           <button class="btn" @click="emit('replay')">{{ lesson ? t.learn.restart : t.pause.restart }}</button>
-          <button class="btn" @click="emit('settings')">{{ t.pause.settings }}</button>
+          <button v-if="!boothMode" class="btn" @click="emit('settings')">{{ t.pause.settings }}</button>
           <button class="btn" @click="emit('quit')">{{ lesson ? t.learn.quit : t.pause.quit }}</button>
         </div>
         <div v-if="!lesson" class="memos">
@@ -182,6 +171,8 @@ onMounted(() => setTimeout(() => main.value?.focus({ preventScroll: true }), o.v
 <style scoped>
 .layer { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: var(--top) var(--right) var(--bottom) var(--left); }
 .mid { background: rgb(11 36 35 / 0.72); }
+/* Le panneau de résultat ne recouvre pas le bandeau des deux camps. */
+@media (min-height: 461px) { .end { padding-top: max(var(--top), calc(var(--top) * .7 + clamp(46px, 7.4vmin, 78px) + 16px)); } }
 .end.right, .learned { justify-content: flex-end; background: linear-gradient(270deg, rgb(11 36 35 / 0.8), rgb(11 36 35 / 0) 62%); }
 .end.left { justify-content: flex-start; background: linear-gradient(90deg, rgb(11 36 35 / 0.8), rgb(11 36 35 / 0) 62%); }
 .panel { width: min(25em, 46vw); max-height: 100%; overflow: auto; padding: 1.3em 1.6em 1.6em; background: var(--night); border-radius: 10px 34px 10px 34px; animation: up 0.3s cubic-bezier(0.2, 0.9, 0.3, 1); }
@@ -216,18 +207,21 @@ h2 { font-size: clamp(2em, 7.4vmin, 3.6em); font-weight: 900; }
 .new b { color: var(--core); }
 @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(-8px); } }
 .signed { display: flex; align-items: center; gap: 0.4em; font-weight: 650; }
+.outside { color: var(--mist); font-size: .92em; }
 /* Le détail du calcul, seulement s'il y a la place */
 dl { grid-column: 1 / -1; margin-top: 0.35em; font-size: 0.92em; }
 @media (max-height: 799px), (max-width: 640px) { dl { display: none; } }
 dl > div { display: flex; justify-content: space-between; gap: 1em; padding: 0.12em 0; }
 dt, dd { color: var(--mist); }
+.round-reason { color: var(--mist); font-size: .88em; line-height: 1.3; }
+.rank small { display: block; color: var(--mist); font-size: .85em; }
 .back { margin-top: 0.9em; text-align: center; color: var(--mist); }
 .note { margin-top: 0.8em; }
 .memos { display: grid; gap: 0.5em; margin-top: 1.2em; padding-top: 0.9em; border-top: 2px solid var(--line); }
 .memo { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.7em; font-size: 0.94em; line-height: 1.3; }
 .memo svg { color: var(--core); }
 .acts { display: grid; gap: 0.75em; margin-top: 1.4em; padding: 0 9px; }
-.acts .main { min-height: clamp(56px, 7.6vmin, 76px); font: 800 1.35em / 1 'Anybody', sans-serif; }
+.acts .main { min-height: clamp(56px, 7.6vmin, 76px); font: 800 1.35em / 1.15 'Anybody', sans-serif; white-space: normal; text-wrap: balance; }
 .end .acts, .learned .acts { grid-template-columns: 1fr 1fr; }
 .end .acts .main, .learned .acts .main { grid-column: 1 / -1; margin-bottom: 0.4em; }
 .end .acts .main + .btn:last-child { grid-column: 1 / -1; }

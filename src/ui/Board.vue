@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
-import type { ScoreEntry } from '@/contracts'
+import { scoreCategory, type ScoreEntry } from '@/contracts'
 import { extra } from '@/i18n/extra'
 import { useGame } from './context'
+import { categoryLabel } from './score'
 
 /**
  * Classement du jour. Chaque ligne est une piste : la barre va aussi loin que les points par rapport au meilleur.
@@ -49,10 +50,10 @@ onBeforeUnmount(() => removeEventListener('resize', fit))
 <template>
   <ol ref="list" class="board tnum">
     <li v-for="l in lines" :key="l.entry ? `${l.entry.at}:${l.rank}` : l.draft ? 'essai' : `libre${l.rank}`" :class="{ top: l.rank === 1 && l.points, mine: l.draft || (l.entry && l.entry.at === mine), draft: l.draft, free: !l.entry && !l.draft }"
-      :style="{ '--w': l.points / best }" :aria-label="l.entry ? t.row(l.rank, name(l.entry), t.mode[l.entry.mode], l.points) : undefined">
+      :style="{ '--w': l.points / best }" :aria-label="l.entry ? t.row(l.rank, name(l.entry), categoryLabel(scoreCategory(l.entry), game.settings.lang), l.points) : undefined">
       <b class="display">{{ l.rank }}</b>
       <span v-if="l.draft" class="who"><slot name="draft" /></span>
-      <span v-else-if="l.entry" class="who"><span class="name" :class="{ anon: !l.entry.alias }">{{ name(l.entry) }}</span><small>{{ t.mode[l.entry.mode] }}</small></span>
+      <span v-else-if="l.entry" class="who"><span class="name" :class="{ anon: !l.entry.alias }">{{ name(l.entry) }}</span><small>{{ categoryLabel(scoreCategory(l.entry), game.settings.lang) }}</small></span>
       <span v-else class="who">{{ t.free }}</span>
       <span v-if="l.points" class="pts display">{{ nf.format(l.points) }}</span>
     </li>

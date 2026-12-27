@@ -36,11 +36,13 @@ export class Gauge {
             px = fwidth(q.y) * .8;
             float L = 1.28, x = (q.x + L) / (2. * L);
             float eT = ${(echoMs / overloadMs).toFixed(4)}, lT = ${(lightMs / overloadMs).toFixed(4)};
-            float body = bx(q, vec2(L, .13));
-            float frame = fill(body - .055);
-            vec3 c = vec3(.03, .045, .05); float a = frame * .80;
+            float body = bx(q, vec2(L, .15));
+            float frame = fill(body - .075);
+            vec3 c = vec3(.02, .035, .04); float a = frame;
+            float outline = max(0., fill(body - .045) - fill(body - .013));
+            c = mix(c, vec3(.94, .90, .80), outline);
             float inside = fill(body);
-            c = mix(c, vec3(.16, .19, .19), inside * .8);
+            c = mix(c, vec3(.13, .17, .18), inside);
             float on = step(x, uT) * inside;
             vec3 hot = mix(uCol * .95, vec3(1.5, 1.35, 1.0), smoothstep(eT, 1., uT) * .75);
             float stun = step(.5, uMode) * step(uMode, 1.5);
@@ -52,7 +54,7 @@ export class Gauge {
               c = mix(c, mix(vec3(.75, .72, .66), vec3(.25), bars), on);
             } else {
               float seg = 1. - fill(abs(fract(x * 10. + .5) - .5) * .256 - .012) * .55 * step(x, eT);
-              c = mix(c, uCol * (.62 + .5 * x / eT) * seg, on * step(x, eT));
+              c = mix(c, mix(uCol * 1.1, vec3(1., .91, .72), .20) * seg, on * step(x, eT));
               // Zone d'echo : deux traits paralleles
               float twin = fill(abs(abs(q.y) - .066) - .036);
               c = mix(c, vec3(.36, .37, .35), inside * step(eT, x) * twin * .8);
@@ -95,7 +97,7 @@ export class Gauge {
     const charging = p.phase === 'charging', stunned = p.phase === 'stunned'
     this.kept.update(p, dt)
     const keep = !charging && !stunned && this.kept.ms > 0
-    const show = (charging && p.phaseMs > 60) || stunned || keep
+    const show = charging || stunned || keep
     this.alpha = damp(this.alpha, show ? 1 : 0, show ? 24 : 12, dt)
     if (charging) this.ms = p.phaseMs / overloadMs
     else if (stunned) this.ms = 1 - p.phaseMs / Math.max(p.phaseDurationMs, 1)

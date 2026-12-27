@@ -2,19 +2,28 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Lang, PlayerId, Quality } from '@/contracts'
 import { messages, useI18n } from '@/i18n'
+import { extra } from '@/i18n/extra'
 import { useGame } from './context'
 import { keyName, RESERVED } from './keys'
 import OfflinePanel from './OfflinePanel.vue'
 import Sheet from './Sheet.vue'
 
 /** `flat` : l'appareil affiche la version 2D. */
-defineProps<{ inMatch: boolean; flat: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ inMatch: boolean; flat: boolean; stand?: boolean; operator?: boolean }>()
+const emit = defineEmits<{ close: []; leaveStand: [] }>()
 const game = useGame()
 const t = useI18n()
 const s = game.settings
 const qualities: Quality[] = ['auto', 'low', 'medium', 'high']
 const langs: Lang[] = ['fr', 'en']
+const forcedFlat = new URLSearchParams(location.search).get('render') === '2d'
+function chooseRenderer(flat: boolean) {
+  if (props.inMatch || (props.stand && !props.operator)) return
+  const url = new URL(location.href)
+  if (flat) url.searchParams.set('render', '2d')
+  else url.searchParams.delete('render')
+  location.assign(url.href)
+}
 
 // ───────────── Touches ─────────────
 type Slot = { action: 'charge' | 'parry'; p: PlayerId }
@@ -44,17 +53,22 @@ onBeforeUnmount(() => removeEventListener('keydown', capture, true))
 // ───────────── Effacement ─────────────
 const asking = ref(false)
 const erased = ref(false)
+const eraseMode = ref<'all' | 'scores'>('all')
 const keep = ref<HTMLButtonElement>()
 const again = ref<HTMLButtonElement>()
-async function ask() {
+async function ask(mode: 'all' | 'scores' = 'all') {
+  if (props.stand && !props.operator) return
+  eraseMode.value = mode
+  erased.value = false
   asking.value = true
   await nextTick()
   keep.value?.focus()
 }
 async function answer(yes: boolean) {
+  if (props.stand && !props.operator) return
   if (yes) {
-    game.store.resetAll()
-    game.sync()
+    if (eraseMode.value === 'scores') game.store.clearScores()
+    else { game.store.resetAll(); game.sync() }
     erased.value = true
   }
   asking.value = false
@@ -65,6 +79,8 @@ async function answer(yes: boolean) {
 
 <template>
   <Sheet :title="t.settings.title" @close="emit('close')">
+    <p v-if="stand && !operator" role="status">{{ s.lang === 'fr' ? 'Réglages réservés à l’opérateur. Maintiens le bouton Opérateur sur l’accueil.' : 'Settings are reserved for the booth operator. Hold Operator on the home screen.' }}</p>
+    <template v-else>
     <fieldset>
       <legend class="display">{{ t.settings.language }}</legend>
       <div class="seg">
@@ -99,6 +115,8 @@ async function answer(yes: boolean) {
       <div v-else class="seg" role="radiogroup" :aria-label="t.settings.quality">
         <label v-for="q in qualities" :key="q"><input type="radio" name="quality" :checked="s.quality === q" @change="game.save({ quality: q })" /><span>{{ t.settings.qualityName[q] }}</span></label>
       </div>
+      <button v-if="!inMatch && (!flat || forcedFlat)" class="btn render-choice" @click="chooseRenderer(!flat)">{{ flat ? (s.lang === 'fr' ? 'Essayer la 3D automatique' : 'Try automatic 3D') : (s.lang === 'fr' ? 'Passer en 2D légère' : 'Switch to lightweight 2D') }}</button>
+      <p v-if="!inMatch && (!flat || forcedFlat)" class="flat">{{ s.lang === 'fr' ? 'Recharge l’arène sans effacer les scores ni la progression.' : 'Reloads the arena without erasing scores or progress.' }}</p>
       <label class="row"><span>{{ t.settings.reduced }}</span><input type="checkbox" class="sw" :checked="s.reducedMotion" @change="game.save({ reducedMotion: ($event.target as HTMLInputElement).checked })" /></label>
       <label class="row"><span>{{ t.settings.shake }}</span><input type="checkbox" class="sw" :checked="s.cameraShake" @change="game.save({ cameraShake: ($event.target as HTMLInputElement).checked })" /></label>
     </fieldset>
@@ -108,13 +126,16 @@ async function answer(yes: boolean) {
     <fieldset>
       <legend class="display">{{ t.settings.data }}</legend>
       <div v-if="asking" class="ask" role="alert">
-        <p>{{ t.settings.eraseAsk }}</p>
+        <p>{{ eraseMode === 'scores' ? extra[s.lang].scores.resetAsk : t.settings.eraseAsk }}</p>
         <button ref="keep" class="btn" @click="answer(false)">{{ t.settings.eraseNo }}</button>
         <button class="btn" @click="answer(true)">{{ t.settings.eraseYes }}</button>
       </div>
-      <button v-else ref="again" class="btn" @click="ask">{{ t.settings.erase }}</button>
-      <p v-if="erased" role="status">{{ t.settings.erased }}</p>
+      <template v-else><button v-if="stand && operator" class="btn" @click="ask('scores')">{{ extra[s.lang].scores.reset }}</button>
+      <button ref="again" class="btn" @click="ask()">{{ t.settings.erase }}</button></template>
+      <p v-if="erased" role="status">{{ eraseMode === 'scores' ? extra[s.lang].scores.resetDone : t.settings.erased }}</p>
     </fieldset>
+    <fieldset v-if="stand && operator"><button class="btn" @click="emit('leaveStand')">{{ extra[s.lang].booth.leave }}</button></fieldset>
+    </template>
   </Sheet>
 </template>
 
@@ -128,6 +149,7 @@ legend { padding: 0; margin-bottom: 0.5em; font-size: 1.25em; }
 .seg input:checked + span { background: var(--kaolin); color: var(--night); border-color: var(--kaolin); font-weight: 700; }
 .seg input:focus-visible + span { outline: 3px solid var(--kaolin); outline-offset: 3px; }
 .flat { color: var(--mist); margin-bottom: 0.4em; }
+.render-choice { margin-block: .65em .35em; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; min-height: 52px; cursor: pointer; }
 input[type='range'] { width: 55%; height: 44px; accent-color: var(--kaolin); cursor: pointer; }
 .sw { appearance: none; position: relative; width: 62px; height: 34px; flex: none; margin: 0; border: 2px solid var(--line); border-radius: 8px 18px; cursor: pointer; }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { createGameRenderer, type ResilientRenderer } from '@/app/renderer'
-import type { ArenaId, AudioEngine, GameEvent, GameMode, GameState, PlayerId, PwaService, ScoreEntry, Settings, Store } from '@/contracts'
+import type { ArenaId, AudioEngine, GameEvent, GameMode, GameState, PlayerId, PwaService, ScoreEntry, ScoreCategory, Settings, Store } from '@/contracts'
 import { challenges } from '@/contracts/config'
 import type { GameSession, MatchSetup } from '@/contracts/session'
 import type { DemoStage } from '@/game/demo'
@@ -22,7 +22,7 @@ import { learnKey } from './keys'
 import MatchMenu, { type Outcome } from './MatchMenu.vue'
 import PathSheet from './PathSheet.vue'
 import { usePwa } from './pwa'
-import { countEvent, newTally, scoreOf } from './score'
+import { categoryLabel, countEvent, newTally, scoreOf } from './score'
 import ScoresSheet from './ScoresSheet.vue'
 import SettingsSheet from './SettingsSheet.vue'
 import { createShow } from './show'
@@ -99,6 +99,7 @@ let tally = [newTally(), newTally()] as [ReturnType<typeof newTally>, ReturnType
 let series: [number, number] = [0, 0]
 /** Vainqueur, dès la fin du match : la caméra lui garde la place que le panneau laissera. */
 let ending: PlayerId | null = null
+let endingReason: Extract<GameEvent, { type: 'round-over' }>['reason'] | null = null
 let timer = 0
 
 /** `s` nul : tutoriel, dans l'arène déjà affichée. */
@@ -107,6 +108,9 @@ async function start(s: MatchSetup | null) {
   audio.ui('tap')
   immersive()
   starting.value = true
+  operator.value = false
+  cancelOperatorHold()
+  back.value = null
   panel.value = null
   outcome.value = null
   paused.value = false
@@ -116,6 +120,7 @@ async function start(s: MatchSetup | null) {
   game.moments.reset()
   series = [0, 0]
   ending = null
+  endingReason = null
   setup.value = s
   lesson.value = s ? '' : 'on'
   try {
@@ -173,6 +178,7 @@ function continueLesson() {
   return then ? then() : quit()
 }
 function learned() {
+  if (stand.value) standLearned = true
   if (progress.helpSeen) return
   store.saveProgress({ helpSeen: true })
   game.sync()
@@ -192,19 +198,21 @@ function endLesson() {
 
 // ───────────── Score de la partie ─────────────
 /** Fini mais pas signé. Rejouer, quitter ou fermer l'onglet le garde quand même, sans alias. Un seul enregistrement par partie. */
-const pending = ref<{ points: number; mode: GameMode } | null>(null)
+const pending = ref<{ points: number; mode: GameMode; category: ScoreCategory } | null>(null)
+const lastCategory = ref<ScoreCategory | null>(null)
 const signed = ref<string | null>(null)
-const today = ref<readonly ScoreEntry[]>(store.todayScores())
+const standCategory: ScoreCategory = 'booth-solo-1'
+const today = ref<readonly ScoreEntry[]>(store.todayScores(standCategory))
 function keepScore() {
   if (pending.value) store.addScore({ alias: '', ...pending.value, at: Date.now() })
   pending.value = null
   signed.value = null
-  today.value = store.todayScores()
+  today.value = store.todayScores(standCategory)
 }
 function onSaved(e: ScoreEntry) {
   signed.value = e.alias
   pending.value = null
-  today.value = store.todayScores()
+  today.value = store.todayScores(standCategory)
 }
 
 function replay() {
@@ -217,6 +225,7 @@ function replay() {
   if (lesson.value) lesson.value = 'on'
   clearTimeout(timer)
   ending = null
+  endingReason = null
   frame()
   session.rematch()
 }
@@ -226,6 +235,14 @@ function quit() {
   outcome.value = null
   paused.value = false
   panel.value = null
+  operator.value = false
+  cancelOperatorHold()
+  if (stand.value) {
+    booth.reset()
+    standLearned = false
+    back.value = null
+    stirred = performance.now()
+  }
   keepScore()
   // Quitter pendant une leçon n'est pas l'avoir réussie ou l'avoir explicitement passée.
   thenPlay = null
@@ -258,13 +275,16 @@ function resume() {
   session.resume()
 }
 function open(p: Panel) {
+  if (p === 'settings' && stand.value && !operator.value) return
   audio.ui('tap')
   panel.value = p
 }
 function close() {
   audio.ui('back')
   panel.value = null
-  today.value = store.todayScores()
+  operator.value = false
+  cancelOperatorHold()
+  today.value = store.todayScores(standCategory)
   // Le bouton d'origine a pu disparaître (score signé) : le clavier repart du bouton principal
   void nextTick(() => document.activeElement === document.body && document.querySelector<HTMLElement>('.layer .main, .home .main')?.focus({ preventScroll: true }))
 }
@@ -273,6 +293,27 @@ function close() {
 /** L'accueil devient une borne : deux boutons, les meilleurs scores, une démonstration quand personne ne joue. */
 const booth = createBooth()
 const stand = ref(location.hash === '#stand')
+const operator = ref(false)
+let standLearned = false
+let operatorTimer = 0
+function cancelOperatorHold() {
+  clearTimeout(operatorTimer)
+  operatorTimer = 0
+}
+/** Protection contre les clics accidentels au stand, pas une authentification. */
+function holdOperator(e: PointerEvent | KeyboardEvent) {
+  if (!stand.value || screen.value !== 'home' || panel.value || operatorTimer) return
+  if (e instanceof KeyboardEvent && (e.repeat || !['Space', 'Enter'].includes(e.code))) return
+  if (e instanceof PointerEvent && (e.button !== 0 || !e.isPrimary)) return
+  e.preventDefault()
+  if (e instanceof PointerEvent) (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+  operatorTimer = window.setTimeout(() => {
+    cancelOperatorHold()
+    operator.value = true
+    open('settings')
+  }, 1500)
+}
+const scoresInitialCategory = computed<ScoreCategory>(() => stand.value ? standCategory : lastCategory.value ?? `solo-${challenges[nextIndex.value]?.level ?? 1}`)
 const back = ref<number | null>(null)
 const show = ref<DemoStage | null>(null)
 const feed = shallowRef<Feed | null>(null)
@@ -280,6 +321,12 @@ const SHOW_AFTER_MS = 15_000
 let stirred = 0
 
 function setStand(on: boolean) {
+  if (!on && !operator.value) return
+  cancelOperatorHold()
+  operator.value = false
+  standLearned = false
+  panel.value = null
+  stopShow()
   audio.ui(on ? 'tap' : 'back')
   stand.value = on
   booth.reset()
@@ -289,8 +336,13 @@ function setStand(on: boolean) {
   else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
   void nextTick(() => document.querySelector<HTMLElement>('.home .main')?.focus({ preventScroll: true }))
 }
-const playBooth = (p: BoothPlayers) => beforeMatch(() => start(booth.start(p, performance.now())))
+function playBooth(p: BoothPlayers) {
+  if (starting.value) return
+  const play = () => start(booth.start(p, performance.now()))
+  return standLearned ? play() : learn(play)
+}
 function next() {
+  if (starting.value) return
   if (lesson.value) {
     // Une leçon lancée depuis l'accueil n'a pas de match sélectionné.
     if (!thenPlay) return stand.value ? playBooth('solo') : solo(nextIndex.value)
@@ -340,6 +392,7 @@ function onEvent(e: GameEvent, s: GameState) {
   game.moments.onEvent(e, s)
   if (e.type === 'paused') paused.value = true
   if (e.type === 'resumed') paused.value = false
+  if (e.type === 'round-over') endingReason = e.reason
   if (e.type !== 'match-over' || !setup.value) return
   const m = setup.value
   const solo = !!m.bot, i = m.challenge ?? null
@@ -355,15 +408,17 @@ function onEvent(e: GameEvent, s: GameState) {
   const side = solo ? 0 : e.winner
   const score = side === null || side === undefined ? null : scoreOf(tally[side], m.bot?.level ?? 1)
   const points = score?.points ?? 0
-  const board = store.todayScores()
+  const category: ScoreCategory = m.mode === 'booth' ? m.bot ? `booth-solo-${m.bot.level}` : 'booth-duel' : m.bot ? `solo-${m.bot.level}` : 'duel'
+  lastCategory.value = category
+  const board = store.todayScores(category)
   const rank = points ? board.filter((r) => r.points >= points).length + 1 : null
   const above = points ? board.findLastIndex((r) => r.points > points) : -1
   if (!solo && e.winner !== null) series[e.winner]++
-  pending.value = points ? { points, mode: m.mode } : null
+  pending.value = points && rank !== null && rank <= 20 ? { points, mode: m.mode, category } : null
   signed.value = null
   if (stand.value) booth.finish(e.winner, performance.now())
   const res: Outcome = {
-    rank: rank && rank <= 20 ? rank : null, fresh: win && i === before,
+    rank: rank && rank <= 20 ? rank : null, category, reason: endingReason, fresh: win && i === before,
     gap: above < 0 ? null : { points: board[above]!.points - points, who: board[above]!.alias, rank: above + 1 },
     goal: !points && board[0] ? { points: board[0].points, who: board[0].alias } : null,
     moment: game.moments.match(solo ? 0 : (e.winner ?? 0)) ?? (solo ? null : game.moments.match(e.winner === 0 ? 1 : 0)),
@@ -395,6 +450,7 @@ function frame() {
     // Le panneau de résultat prend le bas d'une fenêtre étroite, ou la moitié d'un téléphone couché : le vainqueur reste à côté
     if (innerHeight <= 460) return renderer.setInsets({ top: 0.02, bottom: 0.04, left: ending ? 0.3 : 0.03, right: ending ? 0.03 : 0.3 })
     if (innerWidth <= 640) return renderer.setInsets({ top: 0.1, bottom: 0.54, left: ending ? 0 : 0.08, right: ending ? 0.08 : 0 })
+    if (innerWidth <= 1440) return renderer.setInsets({ top: 0.02, bottom: 0.04, left: ending ? .28 : .03, right: ending ? .03 : .28 })
   }
   renderer.setInsets(screen.value === 'home' ? { top: 0, bottom: low ? 0.12 : 0.1, left: 0, right: 0 } : { top: low ? 0.05 : 0.02, bottom: low && touch.value ? 0.1 : 0.04, left: 0, right: 0 })
 }
@@ -407,7 +463,8 @@ function fit() {
 function onKey(e: KeyboardEvent) {
   learnKey(e)
   if (e.code === 'Escape' && screen.value === 'match' && !lost.value && !panel.value && !outcome.value && lesson.value !== 'done') return paused.value ? resume() : pause()
-  if (!e.code.startsWith('Arrow') || (e.target as HTMLElement).tagName === 'INPUT') return
+  const target = e.target as HTMLElement | null
+  if (!e.code.startsWith('Arrow') || (target && (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable))) return
   // Flèches : passer d'un bouton à l'autre dans l'écran courant
   const box = document.querySelector('[role="dialog"]:last-of-type') ?? document.querySelector('.home')
   const all = [...(box?.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])') ?? [])]
@@ -460,6 +517,7 @@ onMounted(async () => {
   ready.value = true
 })
 onBeforeUnmount(() => {
+  cancelOperatorHold()
   offs.forEach((f) => f())
   removeEventListener('resize', fit)
   removeEventListener('keydown', onKey)
@@ -482,20 +540,19 @@ onBeforeUnmount(() => {
         <Title v-if="ready" />
         <aside class="notes">
           <span v-if="snap.offline === 'ready'" class="chip"><Icon name="check" />{{ x.offline.chip }}</span>
-          <button v-if="snap.updateReady" class="btn" @click="pwa.applyUpdate()"><Icon name="update" /><span class="two">{{ x.offline.apply }}<small>{{ x.offline.updateTitle }}</small></span></button>
-          <button v-else-if="snap.canInstall" class="btn" @click="pwa.install()"><Icon name="install" />{{ x.offline.install }}</button>
+          <button v-if="!stand && snap.updateReady" class="btn" @click="pwa.applyUpdate()"><Icon name="update" /><span class="two">{{ x.offline.apply }}<small>{{ x.offline.updateTitle }}</small></span></button>
+          <button v-else-if="!stand && snap.canInstall" class="btn" @click="pwa.install()"><Icon name="install" />{{ x.offline.install }}</button>
         </aside>
         <div v-if="stand" class="low stand">
-          <Board class="podium" :rows="today" :limit="3" :aria-label="x.scores.top" />
+          <div class="podium-wrap"><p class="stand-ranking-label">{{ categoryLabel(standCategory, settings.lang) }}</p><Board class="podium" :rows="today" :limit="3" :aria-label="categoryLabel(standCategory, settings.lang)" /></div>
           <div class="modes">
             <button class="btn main" @click="playBooth('solo')"><span class="two"><b class="display">{{ x.booth.solo }}</b><small>{{ x.booth.soloSub }}</small></span></button>
             <button class="btn big" @click="playBooth('duel')"><span class="two"><b class="display">{{ x.booth.duel }}</b><small>{{ x.booth.duelSub }}</small></span></button>
           </div>
           <nav>
-            <button class="btn quiet" @click="open('settings')">{{ t.home.settings }}</button>
+            <button class="btn quiet operator" data-testid="booth-operator" @pointerdown="holdOperator" @pointerup="cancelOperatorHold" @pointercancel="cancelOperatorHold" @lostpointercapture="cancelOperatorHold" @keydown="holdOperator" @keyup="cancelOperatorHold" @blur="cancelOperatorHold" @contextmenu.prevent>{{ settings.lang === 'fr' ? 'Opérateur (maintenir 1,5 s)' : 'Operator (hold 1.5 s)' }}</button>
             <button class="btn quiet learn-link" @click="learn()"><Icon name="charge" />{{ t.learn.name }}</button>
             <button class="btn quiet" @click="open('scores')">{{ x.scores.title }}</button>
-            <button class="btn quiet" @click="setStand(false)">{{ x.booth.leave }}</button>
             <button class="btn quiet" :lang="settings.lang === 'fr' ? 'en' : 'fr'" @click="game.save({ lang: settings.lang === 'fr' ? 'en' : 'fr' })">{{ settings.lang === 'fr' ? 'English' : 'Français' }}</button>
           </nav>
         </div>
@@ -528,14 +585,14 @@ onBeforeUnmount(() => {
     <template v-else>
       <Lesson v-if="lesson" :touch="touch" :ended="lesson === 'done'" :inert="paused || starting || lesson === 'done'" @skip="skipLesson" @done="endLesson" />
       <Hud v-else :key="String(!!setup?.bot)" :solo="!!setup?.bot" :touch="touch" :roles="roles" :class="{ ended: !!outcome, off: starting }" :inert="paused || !!outcome || starting" @pause="pause" />
-      <MatchMenu v-if="(paused && !lost) || outcome || lesson === 'done'" :key="outcome || lesson === 'done' ? 'fin' : 'pause'" :outcome="outcome" :lesson="lesson" :signed="signed"
+      <MatchMenu v-if="(paused && !lost) || outcome || lesson === 'done'" :key="outcome || lesson === 'done' ? 'fin' : 'pause'" :outcome="outcome" :lesson="lesson" :signed="signed" :booth-mode="stand"
         :stand="stand && !lesson && outcome ? { level: setup?.bot?.level ?? 1, max: BOOTH_MAX_LEVEL, solo: !!setup?.bot, back, next: BOOTH_ARENAS[booth.state.matches % BOOTH_ARENAS.length]! } : null" :inert="!!panel" @resume="resume" @replay="replay" @next="next" @sign="open('scores')" @settings="open('settings')" @quit="quit" />
     </template>
 
     <PathSheet v-if="panel === 'path'" @close="close" @start="solo" />
     <DuelSheet v-else-if="panel === 'duel'" @close="close" @start="duel" />
-    <SettingsSheet v-else-if="panel === 'settings'" :in-match="screen === 'match'" :flat="flat" @close="close" />
-    <ScoresSheet v-else-if="panel === 'scores'" :last="pending" @close="close" @saved="onSaved" />
+    <SettingsSheet v-else-if="panel === 'settings'" :in-match="screen === 'match'" :flat="flat" :stand="stand" :operator="operator" @close="close" @leave-stand="setStand(false)" />
+    <ScoresSheet v-else-if="panel === 'scores'" :last="pending" :initial-category="scoresInitialCategory" :stand="stand" @close="close" @saved="onSaved" />
     <CreditsSheet v-else-if="panel === 'credits'" @close="close" @intro="playIntro(quit)" />
 
     <p v-if="!ready || starting" class="wait" role="status">{{ t.loading }}</p>
@@ -555,6 +612,9 @@ onBeforeUnmount(() => {
 .chip { display: flex; align-items: center; gap: 0.5em; padding: 0.4em 0.9em 0.4em 0.7em; background: var(--night); border-radius: 4px 14px 4px 14px; font-weight: 600; font-size: 0.92em; }
 .low { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: clamp(8px, 1.8vmin, 20px); padding: clamp(50px, 14vmin, 150px) var(--right) var(--bottom) var(--left); background: linear-gradient(0deg, var(--night) 34%, rgb(11 36 35 / 0.82) 62%, rgb(11 36 35 / 0)); }
 .tag { max-width: 44em; text-align: center; font-size: clamp(1em, 2.3vmin, 1.35em); font-weight: 550; text-wrap: balance; }
+.podium-wrap { width: min(62em, 100%); min-width: 0; }
+.stand-ranking-label { margin: 0 0 .35em; color: var(--mist); font-size: .85rem; text-align: center; }
+.podium :deep(.who small) { display: none; }
 .modes { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(20px, 3.4vmin, 40px); }
 .modes .btn { min-height: clamp(58px, 8.4vmin, 84px); padding-inline: 1.5em; }
 .modes .btn:first-child { justify-self: end; }
@@ -565,7 +625,7 @@ onBeforeUnmount(() => {
 .stand .modes { grid-template-columns: 1fr 1fr; }
 .stand .modes .btn { justify-self: stretch; justify-content: center; text-align: center; border-radius: var(--hull); min-width: 13em; padding-block: 0.7em; }
 .stand .modes b { font-size: clamp(1.5em, 4vmin, 2.2em); line-height: 1.05; }
-.podium { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(62em, 92vw); }
+.podium { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
 .podium :deep(li) { background: var(--night); }
 .podium :deep(small) { display: none; }
 /* Démonstration : la piste seule, une phrase, et l'invitation à jouer */
@@ -573,6 +633,7 @@ onBeforeUnmount(() => {
 .call { padding: 0.5em 1.3em 0.55em; background: var(--core); color: var(--night); border-radius: var(--hull); font-size: clamp(1.4em, 4.2vmin, 2.6em); animation: call 1.6s ease-in-out infinite; }
 @keyframes call { 50% { transform: scale(1.05); } }
 nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em; }
+nav .operator { font-size: .85em; touch-action: none; user-select: none; }
 nav .btn.learn-link { border: 1px solid var(--core); color: var(--core); font-weight: 750; }
 .learn-link svg { width: 1.15em; height: 1.15em; }
 .wait { position: absolute; left: 50%; bottom: 46%; transform: translateX(-50%); padding: 0.6em 1.2em; background: var(--night); border-radius: var(--hull); z-index: 40; font-weight: 600; }
@@ -587,7 +648,8 @@ nav .btn.learn-link { border: 1px solid var(--core); color: var(--core); font-we
   .low:not(.stand) .modes .main { grid-column: 1 / -1; order: -1; }
   .modes .road { flex-wrap: wrap; gap: 0.35em 1em; }
   .tag { margin-bottom: 8px; }
-  .podium { grid-template-columns: minmax(0, 1fr); width: min(32em, 100%); margin-bottom: 8px; }
+  .podium-wrap { max-width: 32em; }
+  .podium { grid-template-columns: minmax(0, 1fr); width: 100%; margin-bottom: 8px; }
 }
 /* Téléphone couché : trois cartes étroites. Les points passent sous l'alias, qui garde toute la largeur */
 @media (max-height: 460px) and (min-width: 480px) {

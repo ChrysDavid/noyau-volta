@@ -197,11 +197,22 @@ export interface Progress {
   helpSeen: boolean
 }
 export type GameMode = 'solo' | 'duel' | 'booth'
+export type ScoreCategory = 'duel' | 'solo-legacy' | 'booth-legacy' | 'booth-duel' | `solo-${BotLevel}` | `booth-solo-${BotLevel}`
+export const SCORE_CATEGORIES: readonly ScoreCategory[] = ['solo-1', 'solo-2', 'solo-3', 'solo-4', 'solo-5', 'duel', 'booth-solo-1', 'booth-solo-2', 'booth-solo-3', 'booth-solo-4', 'booth-solo-5', 'booth-duel', 'solo-legacy', 'booth-legacy']
+/** Une ancienne sauvegarde n'identifie pas sa difficulté ; ne jamais la déduire des points. */
+export function scoreCategory(entry: { mode: GameMode; category?: unknown }): ScoreCategory {
+  const c = entry.category
+  if (entry.mode === 'duel') return 'duel'
+  if (entry.mode === 'solo') return typeof c === 'string' && /^solo-[1-5]$/.test(c) ? c as ScoreCategory : 'solo-legacy'
+  return c === 'booth-duel' || (typeof c === 'string' && /^booth-solo-[1-5]$/.test(c)) ? c as ScoreCategory : 'booth-legacy'
+}
 export interface ScoreEntry {
   /** Alias local facultatif, 12 caractères max. */
   alias: string
   points: number
   mode: GameMode
+  /** Facultatif pour les anciennes sauvegardes locales v1. */
+  category?: ScoreCategory
   at: number // epoch ms
 }
 export interface Store {
@@ -211,7 +222,7 @@ export interface Store {
   saveProgress(patch: Partial<Progress>): void
   addScore(e: ScoreEntry): void
   /** Classement du jour local, meilleur d'abord. */
-  todayScores(): readonly ScoreEntry[]
+  todayScores(category?: ScoreCategory): readonly ScoreEntry[]
   clearScores(): void
   resetAll(): void
 }

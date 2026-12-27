@@ -198,3 +198,42 @@ describe('resetAll', () => {
     expect(make(st, { language: 'fr' }).settings.lang).toBe('en')
   })
 })
+
+describe('classement par catégorie', () => {
+  it('conserve 20 scores PAR catégorie avant lecture, même si une autre est saturée', () => {
+    const st = new FakeStorage()
+    const s = make(st)
+    for (let i = 0; i < 25; i++) s.addScore({ alias: 'Solo', points: 1000 + i, mode: 'solo', category: 'solo-1', at: NOON + i })
+    for (let i = 0; i < 23; i++) s.addScore({ alias: 'Stand', points: 5 + i, mode: 'booth', category: 'booth-solo-1', at: NOON + i })
+    s.addScore({ alias: 'Duel', points: 50, mode: 'booth', category: 'booth-duel', at: NOON })
+    const r = make(st)
+    expect(r.todayScores('solo-1').map(e => e.points)).toEqual(Array.from({ length: 20 }, (_, i) => 1024 - i))
+    expect(r.todayScores('booth-solo-1').map(e => e.points)).toEqual(Array.from({ length: 20 }, (_, i) => 27 - i))
+    expect(r.todayScores('booth-duel')).toHaveLength(1)
+    expect(r.todayScores()).toHaveLength(20)
+  })
+  it('sépare les difficultés des archives, sans inventer le niveau des anciens scores', () => {
+    const st = new FakeStorage()
+    st.setItem(STORAGE_KEY, JSON.stringify({ v: 1, scores: [
+      { alias: 'OldSolo', points: 100, mode: 'solo', at: NOON },
+      { alias: 'OldBooth', points: 200, mode: 'booth', at: NOON },
+      { alias: 'OldDuel', points: 300, mode: 'duel', at: NOON },
+      { alias: 'Wrong', points: 500, mode: 'solo', category: 'booth-solo-1', at: NOON },
+    ] }))
+    const s = make(st)
+    s.addScore({ alias: 'New', points: 120, mode: 'solo', category: 'solo-5', at: NOON })
+    expect(s.todayScores('solo-legacy').map(e => e.alias)).toEqual(['Wrong', 'OldSolo'])
+    expect(s.todayScores('booth-legacy').map(e => e.alias)).toEqual(['OldBooth'])
+    expect(s.todayScores('duel').map(e => e.alias)).toEqual(['OldDuel'])
+    expect(s.todayScores('solo-5').map(e => e.alias)).toEqual(['New'])
+    expect(s.todayScores('solo-1')).toHaveLength(0)
+    expect(s.todayScores('booth-solo-1')).toHaveLength(0)
+    expect(make(st, { now: () => NOON + DAY }).todayScores('solo-5')).toHaveLength(0)
+  })
+  it('garde le départage par ancienneté au sein de la catégorie', () => {
+    const s = make(new FakeStorage())
+    s.addScore({ alias: 'Late', points: 90, mode: 'solo', category: 'solo-2', at: NOON + 2 })
+    s.addScore({ alias: 'Early', points: 90, mode: 'solo', category: 'solo-2', at: NOON + 1 })
+    expect(s.todayScores('solo-2').map(e => e.alias)).toEqual(['Early', 'Late'])
+  })
+})

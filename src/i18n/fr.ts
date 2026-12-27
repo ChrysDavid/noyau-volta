@@ -40,6 +40,8 @@ export const fr = {
   },
   play: {
     charge: 'Charger',
+    release: 'Relâche !',
+    recharge: 'Recharge',
     parry: 'Parer',
     hold: 'Maintenir',
     pause: 'Pause',
@@ -82,15 +84,15 @@ export const fr = {
     skip: 'Passer le tutoriel',
     training: 'Entraînement guidé',
     objective: 'But : pousse le noyau jusqu’au bord adverse.',
-    why: { push: 'La charge pousse le noyau vers l’adversaire.', echo: 'Une charge longue crée une deuxième poussée.', parry: 'Renvoie l’écho adverse au bon moment.' },
+    why: { push: 'La charge pousse le noyau vers l’adversaire.', echo: 'Une charge longue crée une deuxième poussée : relâche dans la zone Écho, avant la surcharge.', parry: 'Renvoie l’écho adverse quand l’anneau atteint sa cible.' },
     steps: { push: 'Pousser', echo: 'Écho', parry: 'Parer' },
     say: {
       push: { press: 'Appuie et maintiens', hold: 'Encore un peu', release: 'Relâche !', 'too-short': 'Trop court, maintiens plus longtemps', overload: 'Trop long, relâche plus tôt', success: 'Bien poussé !' },
-      echo: { press: 'Charge jusqu’à l’anneau', hold: 'Tiens jusqu’à l’anneau', release: 'Écho prêt, relâche !', watch: 'Ta poussée revient toute seule', 'too-short': 'Trop court, vise l’anneau', overload: 'Trop long, relâche à l’anneau', success: 'Ton écho a poussé !' },
-      parry: { wait: 'Il prépare un écho', 'get-ready': 'Pare quand l’anneau touche', 'parry-now': 'Maintenant !', 'too-early': 'Trop tôt, attends l’anneau', 'too-late': 'Trop tard, on recommence', success: 'Écho renversé !' },
+      echo: { press: 'Maintiens jusqu’au repère doré', hold: 'Tiens jusqu’au repère doré', release: 'Écho prêt, relâche !', watch: 'Ta poussée revient toute seule', 'too-short': 'Trop court, vise le repère doré', overload: 'Trop long : relâche dès Écho prêt', success: 'Ton écho a poussé !' },
+      parry: { wait: 'Il prépare un écho', 'get-ready': 'Attends que l’anneau atteigne la cible', 'parry-now': 'Pare maintenant !', 'too-early': 'Trop tôt, attends l’anneau', 'too-late': 'Trop tard, on recommence', success: 'Écho renversé !' },
     },
     /** Après 1, 2 puis 4 parades ratées. Le moteur ralentit l'écho dès la deuxième. */
-    cheer: ['Presque. Compte les points : un, deux, pare.', 'L’écho ralentit pour toi. Regarde seulement l’anneau.', 'Essaie autant que tu veux. Passer reste possible.'],
+    cheer: ['Observe le même anneau jusqu’à Pare !', 'L’écho ralentit : attends Pare !', 'Essaie autant que tu veux. Passer reste possible.'],
     done: 'Tu sais jouer',
     goal: 'Pousse le noyau jusqu’au bord adverse. Deux manches pour gagner.',
     again: 'Revoir',
@@ -106,8 +108,8 @@ export const fr = {
   pause: { title: 'Pause', resume: 'Reprendre', restart: 'Recommencer le match', settings: 'Réglages', quit: 'Quitter le match' },
   /** Faits marquants. `alone` : la phrase se lit sans « Manche pour… » au-dessus. */
   moment: {
-    mine: 'Ton temps fort',
-    of: (team: string) => `Temps fort, ${team}`,
+    mine: 'Ton temps fort du match',
+    of: (team: string) => `Temps fort du match : ${team}`,
     comeback: 'Remontée depuis le bord',
     reversed: (n: number) => (n > 1 ? `${n} échos renversés` : 'Écho renversé'),
     fast: (n: number, alone: boolean) => `${alone ? 'Manche gagnée' : 'Gagnée'} en ${n} s`,
