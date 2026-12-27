@@ -69,7 +69,7 @@ export const fr = {
     drift: 'Trop passif, le noyau dérive',
     roundWon: (team: string) => `Manche pour ${team}`,
     roundNull: 'Manche nulle',
-    reason: { edge: 'Bord adverse atteint', time: 'Avance au temps', overtime: 'Avance en prolongation', null: 'Aucune avance' },
+    reason: { edge: 'Le noyau a atteint un bord de la piste', time: 'Avance au temps', overtime: 'Avance en prolongation', null: 'Aucune avance' },
     /** Enjeu de la manche qui commence. */
     decider: 'Manche décisive',
     canWin: (team: string) => `${team} peut conclure`,
