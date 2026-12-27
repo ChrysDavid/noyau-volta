@@ -89,7 +89,7 @@ measure('contours de charge', () => stage(() => {
 }))
 measure('noyau', () => stage(() => { g.translate(0, -142); core.draw(g, true) }))
 echo.update(echoing.echo, 1)
-measure('écho', () => stage(() => { g.translate(0, -142); echo.draw(g, ',', 'sans-serif', 30, true) }))
+measure('écho', () => stage(() => { g.translate(0, -142); echo.draw(g, true) }))
 measure('jauge', () => stage(() => { g.translate(-600, -350); gauge.draw(g, 1, false) }))
 measure('aplat transparent 300 px', () => { g.fillStyle = fade('#102030', 0.4); g.fillRect(100, 100, 300, 300) })
 // Image complète du vrai rendu, essais entrelacés : seule la comparaison entre lignes compte si la machine est occupée

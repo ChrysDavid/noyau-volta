@@ -11,7 +11,7 @@ import Icon from './Icon.vue'
 import { keyName } from './keys'
 
 /**
- * Le moment de parer, posé sur le champion menacé : un anneau se referme en trois temps, et au troisième il touche.
+ * Le seul repère de parade, posé sur le champion humain menacé : l'anneau se referme et devient plein au dernier temps.
  * Dessiné une seule fois, au-dessus de l'image : le même signe en 3D et en 2D.
  * `mine` : ce camp est joué par une personne. Sinon l'anneau reste discret et sans mots.
  */
@@ -127,7 +127,9 @@ function onFrame(s: GameState) {
   if (markMs > 0 && (markMs -= dt) <= 0) set('mark', '')
 
   const me = s.players[props.p], echo = s.phase === 'playing' && s.echo?.target === props.p ? s.echo : null
-  const ms = echo?.remainingMs ?? 0, n = echo ? beats(ms) : 0
+  const ms = echo?.remainingMs ?? 0
+  const trainingReady = props.bare && !props.feed && props.p === 0 && game.session.tutorial?.hint === 'parry-now'
+  const n = echo ? (trainingReady ? LAST_BEAT : beats(ms)) : 0
   const next = !echo ? '' : me.phase === 'parrying' && me.phaseDurationMs - me.phaseMs >= ms ? 'held' : n === LAST_BEAT && (me.phase === 'idle' || me.phase === 'charging') ? 'now' : 'near'
   if (next !== state) {
     set('state', (state = next))
@@ -149,7 +151,7 @@ function onFrame(s: GameState) {
   if (place !== spot) el.style.transform = spot = place
   if (next === 'now') seat(go.value)
   if (echo) {
-    const v = reach(ms).toFixed(3)
+    const v = (next === 'now' ? 1 : reach(ms)).toFixed(3)
     if (v !== radius && ring.value) for (const c of ring.value.children) c.setAttribute('r', (radius = v))
   }
 }
@@ -172,9 +174,8 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
       <g ref="ring" class="ring"><circle r="2" class="under" /><circle r="2" class="line" /></g>
     </svg>
     <template v-if="mine">
-      <i class="lamp a" /><i class="lamp b" />
-      <span class="top"><span class="cap"><Icon v-if="touch" name="parry" /><template v-else>{{ keyName(game.settings.keys.parry[p]) }}</template></span></span>
-      <strong ref="go" class="plate go display">{{ t.play.now }}</strong>
+      <span v-if="feed" class="top"><span class="cap"><Icon v-if="touch" name="parry" /><template v-else>{{ keyName(game.settings.keys.parry[p]) }}</template></span></span>
+      <strong v-if="!bare || feed" ref="go" class="plate go display">{{ t.play.now }}</strong>
       <strong v-if="verdict" ref="plate" :key="verdict.text" class="plate verdict display" :data-kind="verdict.kind">{{ verdict.text }}<small v-if="verdict.sub">{{ verdict.sub }}</small></strong>
     </template>
   </div>
@@ -201,13 +202,9 @@ g { transform-origin: 0 0; }
 .signal[data-state='held'] .line { stroke: var(--core); stroke-width: clamp(7px, 1.4vmin, 14px); }
 
 /* Deux temps, puis la commande : le troisième est le bon */
-.lamp, .top { position: absolute; opacity: 0; }
-.signal[data-state] .lamp, .signal[data-state] .top { opacity: 1; }
+.top { position: absolute; opacity: 0; }
+.signal[data-state] .top { opacity: 1; }
 .top { left: 0; top: -1em; }
-.lamp { width: 0.25em; height: 0.25em; min-width: 13px; min-height: 13px; border: 0.05em solid var(--night); border-radius: 50%; background: #54706b; translate: -50% -50%; outline: 0.025em solid var(--kaolin); }
-.lamp.a { left: -0.809em; top: -0.588em; }
-.lamp.b { left: -0.485em; top: -0.875em; }
-.signal[data-beat='1'] .a, .signal[data-beat='2'] .lamp, .signal[data-beat='3'] .lamp { background: var(--core); scale: 1.3; }
 .cap { position: absolute; translate: -50% -50%; display: grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 0.3em; font: 800 max(0.36em, 17px) / 1 'Atkinson Next', sans-serif; background: var(--kaolin); color: var(--night); border: 0.11em solid var(--night); border-radius: 0.2em 0.5em 0.2em 0.5em; box-shadow: 0 0.16em 0 #a59b86, 0 0.16em 0 0.09em var(--night); }
 .cap svg { position: static; width: 1.05em; height: 1.05em; fill: none; }
 .sea .cap svg { transform: scaleX(-1); }
@@ -243,4 +240,6 @@ g { transform-origin: 0 0; }
 .mute .line, .mute .ring .line { stroke-width: clamp(3px, 0.55vmin, 5.5px); }
 .mute .rays { display: none; }
 .mute.signal[data-state='now'] .hoop .under { fill: none; }
+/* Un robot n'a pas besoin d'une consigne de timing destinée à l'humain. Le noyau indique toujours la direction et l'impact reste visible. */
+.mute.signal[data-state] .hoop, .mute.signal[data-state] .ring { opacity: 0; }
 </style>

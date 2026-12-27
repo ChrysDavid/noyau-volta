@@ -1,4 +1,4 @@
-import type { GameEvent, GameState, PlayerId } from '@/contracts'
+import type { GameEvent, GameState, PlayerId, Lang, ScoreCategory } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
 
 /** Ce qui compte pour les points d'un camp. */
@@ -31,4 +31,15 @@ export function countEvent(t: readonly [Tally, Tally], e: GameEvent, s: GameStat
     w.rounds++
     if (e.reason === 'edge' && !s.overtime) w.seconds += Math.floor(Math.min(s.roundRemainingMs, defaultConfig.roundMs) / 1000)
   }
+}
+
+/** Libellé explicite de chaque catégorie, dans les deux langues. */
+export function categoryLabel(c: ScoreCategory, lang: Lang): string {
+  const fr = lang === 'fr'
+  if (c === 'duel') return fr ? 'Duel local' : 'Local duel'
+  if (c === 'booth-duel') return fr ? 'Stand · duel' : 'Booth · duel'
+  if (c === 'solo-legacy') return fr ? 'Solo · anciens scores' : 'Solo · legacy scores'
+  if (c === 'booth-legacy') return fr ? 'Stand · anciens scores' : 'Booth · legacy scores'
+  const level = c.slice(-1)
+  return c.startsWith('booth-') ? (fr ? `Stand · solo N${level}` : `Booth · solo L${level}`) : (fr ? `Solo · niveau ${level}` : `Solo · level ${level}`)
 }

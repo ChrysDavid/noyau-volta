@@ -23,7 +23,6 @@ import { Sparks } from './sparks'
 import { backdrop, blend, cueShot, glide, matchShot, menuShot, type Area, type Insets, type Shot } from './view'
 import { Waves } from './waves'
 
-const FONT = "Anybody, 'Arial Black', Impact, sans-serif"
 const STAND = CHAMPION_X * 100
 /** Hauteur de la jauge au-dessus du pont. */
 const GAUGE_Y = -352
@@ -494,7 +493,7 @@ export function createRenderer2D(canvas: HTMLCanvasElement): ArenaRenderer {
     }
     c.translate(0, hover)
     core.draw(c, b.detail)
-    echo.draw(c, document.documentElement.lang.startsWith('en') ? '.' : ',', FONT, (30 * ratio) / cm, b.detail)
+    echo.draw(c, b.detail)
     c.restore()
     c.save()
     c.translate(shot.cx, shot.deck)

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { GameEvent, GameState, PlayerId } from '@/contracts'
 import { defaultConfig } from '@/contracts/config'
 import { useI18n } from '@/i18n'
-import { beats, gap, Kept } from '@/render/cue'
+import { beats, Kept } from '@/render/cue'
 import { useGame } from './context'
 import Icon from './Icon.vue'
 import { keyName } from './keys'
@@ -128,12 +128,11 @@ function onFrame(s: GameState) {
     set(c, '--p', on ? Math.min(ps.phaseMs / overloadMs, 1).toFixed(2) : k.ms ? k.level.toFixed(2) : '0', `p${p}`)
     set(c, '--k', k.ms ? k.time.toFixed(2) : '0', `k${p}`)
     set(c, 'state', !on ? (ps.phase === 'stunned' ? 'stun' : k.ms ? 'kept' : '') : ps.phaseMs > overloadMs - 450 ? 'risk' : ps.echoArmed ? 'armed' : 'on', `s${p}`)
-    const e = s.echo && s.echo.target === p && s.phase === 'playing' ? s.echo.remainingMs / s.echo.totalMs : 0
-    set(d, '--e', e.toFixed(2), `e${p}`)
-    set(d, '--g', e ? gap(s.echo!.remainingMs).toFixed(2) : '0', `g${p}`)
-    set(d, 'beat', e ? String(ps.phase === 'idle' || on ? beats(s.echo!.remainingMs) : Math.min(beats(s.echo!.remainingMs), 2)) : '', `b${p}`)
+    const e = s.echo && s.echo.target === p && s.phase === 'playing' ? s.echo : null
+    const beat = e ? (props.bare && p === 0 && game.session.tutorial?.hint === 'parry-now' ? 3 : beats(e.remainingMs)) : 0
+    set(d, 'beat', e ? String(ps.phase === 'idle' || on ? beat : Math.min(beat, 2)) : '', `b${p}`)
     // Pendant une charge, la même commande pare si un écho arrive, sinon elle feinte
-    set(d, 'state', e > 0 ? 'threat' : ps.phase === 'parrying' ? 'on' : (on && !props.bare) || ps.phase === 'feinting' ? 'feint' : '', `t${p}`)
+    set(d, 'state', e ? 'threat' : ps.phase === 'parrying' ? 'on' : (on && !props.bare) || ps.phase === 'feinting' ? 'feint' : '', `t${p}`)
   }
 }
 
@@ -168,12 +167,11 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
 
     <div v-for="p in humans" :key="p" class="pad" :class="p ? 'r' : 'l'" @contextmenu.prevent>
       <button ref="charge" class="act charge" :class="{ cue: cue === 'charge', rest: rest === 'charge' }" tabindex="-1" :aria-label="t.play.charge">
-        <span class="fill" /><span class="mark" :style="{ '--m': echoMs / overloadMs }" />
-        <Icon name="charge" /><span class="lab">{{ t.play.charge }}</span><kbd v-if="!touch">{{ keyName(game.settings.keys.charge[p]) }}</kbd>
+        <span class="fill" /><span class="mark" :style="{ '--m': echoMs / overloadMs }" aria-hidden="true" />
+        <Icon name="charge" /><span class="lab charge-label">{{ t.play.charge }}</span><span class="lab release-label" aria-hidden="true">{{ t.play.release }}</span><span class="lab recharge-label" aria-hidden="true">{{ t.play.recharge }}</span><kbd v-if="!touch">{{ keyName(game.settings.keys.charge[p]) }}</kbd>
       </button>
       <button ref="parry" class="act parry" :class="{ cue: cue === 'parry', rest: rest === 'parry' }" tabindex="-1" :aria-label="t.play.parry">
-        <span class="ring" />
-        <Icon name="parry" /><Icon class="alt" name="feint" /><span class="lab">{{ t.play.parry }}</span><span class="lab alt" aria-hidden="true">{{ t.play.fake }}</span><span class="lab go" aria-hidden="true">{{ t.play.now }}</span><span class="dots" aria-hidden="true"><i /><i /><i /></span><kbd v-if="!touch">{{ keyName(game.settings.keys.parry[p]) }}</kbd>
+        <Icon name="parry" /><Icon class="alt" name="feint" /><span class="lab">{{ t.play.parry }}</span><span class="lab alt" aria-hidden="true">{{ t.play.fake }}</span><kbd v-if="!touch">{{ keyName(game.settings.keys.parry[p]) }}</kbd>
       </button>
     </div>
   </div>
@@ -228,13 +226,15 @@ onBeforeUnmount(() => offs.forEach((f) => f()))
 .pad.r .charge svg, .pad.r .parry svg { transform: scaleX(-1); }
 .act.parry { --size: clamp(66px, 10.4vmin, 104px); }
 .lab { position: relative; font-weight: 700; font-size: clamp(13px, 2vmin, 19px); line-height: 1.1; }
-.touch .act { --size: clamp(86px, 25vmin, 150px); }
-.touch .act.parry { --size: clamp(76px, 21vmin, 128px); }
-.touch .lab { font-size: clamp(14px, 3.6vmin, 20px); }
+.touch .act { --size: clamp(72px, 21vmin, 134px); }
+.touch .act.parry { --size: clamp(68px, 19vmin, 112px); }
+.touch .lab { font-size: clamp(13px, 3.4vmin, 19px); }
+.touch .pad { gap: clamp(12px, 2.5vmin, 24px); }
+.touch kbd { display: none !important; }
 kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); min-width: 1.9em; padding: 0.05em 0.45em; border: 2px solid var(--night); border-bottom-width: 4px; border-radius: 7px; background: var(--kaolin); color: var(--night); font: 750 clamp(15px, 2.3vmin, 22px) / 1.45 'Atkinson Next', sans-serif; text-align: center; }
 
 /* Jauge dans le bouton : remplissage, seuil d'écho marqué, risque hachuré */
-.fill { position: absolute; inset: 3px; border-radius: inherit; background: linear-gradient(var(--c), var(--c)) no-repeat bottom / 100% calc(var(--p, 0) * 100%); opacity: 0.62; }
+.fill { position: absolute; inset: 3px; border-radius: inherit; background: linear-gradient(var(--c), var(--c)) no-repeat bottom / 100% calc(var(--p, 0) * 100%); opacity: 0.92; }
 .pad.l { --c: #c04f1d; }
 .pad.r { --c: #0d7f7b; }
 /* Seuil d'écho : deux encoches et le même anneau que sur la jauge du champion */
@@ -242,7 +242,12 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
 .mark::after { content: ''; position: absolute; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; border: 3px solid var(--core); border-radius: 50%; background: var(--night); }
 .pad.l .mark::after { left: -9px; }
 .pad.r .mark::after { right: -9px; }
-.charge[data-state='on'] .mark, .charge[data-state='armed'] .mark { opacity: 1; }
+.charge .mark { opacity: .8; }
+.charge[data-state='on'] .mark, .charge[data-state='armed'] .mark, .charge[data-state='risk'] .mark { opacity: 1; }
+.release-label, .recharge-label { display: none; }
+.charge[data-state='armed'] .charge-label, .charge[data-state='risk'] .charge-label, .charge[data-state='kept'] .charge-label { display: none; }
+.charge[data-state='armed'] .release-label, .charge[data-state='risk'] .release-label, .charge[data-state='kept'] .recharge-label { display: block; }
+.charge[data-state='risk'] .release-label { color: var(--core); }
 .charge[data-state='on'], .charge[data-state='armed'], .charge[data-state='risk'] { transform: scale(0.95); }
 .charge[data-state='armed'] { border-color: var(--core); box-shadow: 0 0 0 5px var(--night), 0 0 0 8px var(--core); }
 .charge[data-state='risk'] { border-color: var(--core); border-style: dashed; }
@@ -252,27 +257,16 @@ kbd { position: absolute; top: -0.85em; left: 50%; transform: translateX(-50%); 
 .charge[data-state='kept'] .fill { background: repeating-linear-gradient(0deg, var(--c) 0 6px, transparent 6px 11px) no-repeat bottom / 100% calc(var(--p, 0) * 100%); opacity: calc(0.35 + var(--k, 0) * 0.65); }
 .charge[data-state='kept'] { border-color: var(--core); }
 .parry[data-state='on'] { background: var(--kaolin); color: var(--night); }
-/* L'écho menace : le même anneau que sur le champion se resserre, trois points battent la mesure */
-.ring { position: absolute; inset: calc(-5px - var(--g, 0) * 17px); border: 4px solid var(--core); border-radius: calc(12px + var(--g, 0) * 16px) calc(32px + var(--g, 0) * 16px); outline: 2px solid var(--night); opacity: 0; }
-.parry[data-state='threat'] .ring { opacity: 1; }
-.parry[data-state='threat'] { border-color: var(--core); }
-.dots { display: flex; gap: 0.26em; height: 0; opacity: 0; font-size: clamp(13px, 2vmin, 19px); }
-.dots i { width: 0.6em; height: 0.6em; border: 2px solid currentColor; border-radius: 50%; }
-.parry[data-state='threat'] .dots { opacity: 1; height: 0.6em; }
-.parry[data-beat='1'] i:nth-child(1), .parry[data-beat='2'] i:nth-child(-n + 2), .parry[data-beat='3'] i { background: currentColor; }
-/* La touche monte d'un cran : elle ne couvre plus le dessin quand les trois points s'ajoutent */
-.parry[data-state='threat'] kbd { top: -1.3em; }
-.hud:not(.touch) .parry[data-state='threat'] svg { width: 40%; }
-.lab.go, .alt { display: none; }
+/* La mesure ne se dessine qu'au-dessus du champion menacé : ici seul le bouton s'allume. */
+.parry[data-state='threat'] { border-color: var(--core); background: var(--night); }
+.alt { display: none; }
 /* Pendant une charge sans écho en face : la même commande feinte */
 .parry[data-state='feint'] > * { display: none; }
 .parry[data-state='feint'] > .alt, .parry[data-state='feint'] > kbd { display: block; }
 .parry[data-state='feint'] { border-style: dashed; }
 /* PARE : le bouton se retourne, grossit et rayonne */
 .parry[data-beat='3'] { background: var(--core); color: var(--night); border-color: var(--night); transform-origin: 50% 100%; transform: scale(1.14); box-shadow: 0 0 0 5px var(--core), 0 0 0 9px var(--night), 0 0 0 12px var(--core); }
-.parry[data-beat='3'] .ring { opacity: 0; }
-.parry[data-beat='3'] .lab { display: none; }
-.parry[data-beat='3'] .lab.go { display: block; font-size: clamp(15px, 2.4vmin, 23px); font-weight: 800; }
+.parry[data-beat='3'] .lab { font-weight: 800; }
 
 /* Tutoriel : la commande attendue bat, l'autre s'éteint */
 .act { transition: opacity 0.2s; }

@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { TutorialHint, TutorialStage } from '@/contracts/tutorial'
 import { useI18n } from '@/i18n'
-import { gap } from '@/render/cue'
 import { useGame } from './context'
 import Hud from './Hud.vue'
 import Icon from './Icon.vue'
@@ -26,7 +25,6 @@ const hint = ref<TutorialHint>('press')
 /** Un écho adverse est en route : l'anneau se resserre autour du signe. */
 const flying = ref(false)
 const misses = ref(0)
-const ring = ref<HTMLElement>()
 
 const at = computed(() => (stage.value === 'done' ? STEPS.length : STEPS.indexOf(stage.value)))
 const step = computed<Step>(() => STEPS[Math.min(at.value, 2)]!)
@@ -57,7 +55,6 @@ const cue = computed(() => (['success', 'watch'].includes(hint.value) || (step.v
 
 watch(hint, (h) => h === 'success' && stage.value !== 'done' && game.audio.ui('unlock'))
 let off = () => {}
-let shown = ''
 onMounted(() => {
   off = game.session.onFrame((s) => {
     const l = game.session.tutorial
@@ -70,8 +67,6 @@ onMounted(() => {
     }
     const e = s.echo?.target === 0 ? s.echo : null
     if (!!e !== flying.value) flying.value = !!e
-    const v = e ? gap(e.remainingMs).toFixed(2) : '0'
-    if (v !== shown) ring.value?.style.setProperty('--g', (shown = v))
   })
 })
 onBeforeUnmount(() => off())
@@ -89,9 +84,8 @@ onBeforeUnmount(() => off())
         </li>
       </ol>
       <p class="say display" :class="{ long: words.length > 26 }" role="status">
-        <span ref="ring" class="sign" :data-move="move" :data-threat="flying || undefined" aria-hidden="true">
-          <i class="ring" />
-          <span class="cap"><Icon v-if="move === 'ok'" name="check" /><Icon v-else-if="hint === 'watch'" name="echo" /><Icon v-else-if="touch" :name="action" /><template v-else>{{ keyName(game.settings.keys[action][0]) }}</template></span>
+        <span class="sign" :data-move="move" aria-hidden="true">
+          <span class="cap"><Icon v-if="move === 'ok'" name="check" /><Icon v-else-if="hint === 'watch'" name="echo" /><Icon v-else-if="touch || step === 'parry'" :name="action" /><template v-else>{{ keyName(game.settings.keys[action][0]) }}</template></span>
         </span>
         <span :key="words" class="words">{{ words }}</span>
       </p>

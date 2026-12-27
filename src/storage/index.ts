@@ -1,4 +1,4 @@
-import type { GameMode, Lang, Progress, Quality, ScoreEntry, Settings, Store } from '@/contracts'
+import { scoreCategory, type GameMode, type Lang, type Progress, type Quality, type ScoreEntry, type Settings, type Store, type ScoreCategory } from '@/contracts'
 
 export const STORAGE_KEY = 'noyau-volta:save:v1'
 export const MAX_SCORES = 20
@@ -100,7 +100,9 @@ function cleanScore(raw: unknown): ScoreEntry | null {
   if (typeof points !== 'number' || !Number.isFinite(points)) return null
   if (typeof at !== 'number' || !Number.isFinite(at)) return null
   if (typeof mode !== 'string' || !(MODES as readonly string[]).includes(mode)) return null
-  return { alias: cleanAlias(raw.alias), points: Math.max(0, Math.round(points)), mode: mode as GameMode, at }
+  const m = mode as GameMode
+  const category = scoreCategory({ mode: m, category: raw.category })
+  return { alias: cleanAlias(raw.alias), points: Math.max(0, Math.round(points)), mode: m, at, ...(raw.category === category ? { category } : {}) }
 }
 
 /** Jour local (AAAA-M-J) d'un instant epoch ms. */
@@ -144,7 +146,14 @@ export function createStore(deps: StoreDeps = {}): Store {
 
   const purge = (): boolean => {
     const today = dayKey(now())
-    const kept = scores.filter((s) => dayKey(s.at) === today).sort(rank).slice(0, MAX_SCORES)
+    const counts = new Map<ScoreCategory, number>()
+    const kept = scores.filter((s) => dayKey(s.at) === today).sort(rank).filter((s) => {
+      const c = scoreCategory(s)
+      const n = counts.get(c) ?? 0
+      if (n >= MAX_SCORES) return false
+      counts.set(c, n + 1)
+      return true
+    })
     const changed = kept.length !== scores.length
     scores = kept
     return changed
@@ -197,9 +206,9 @@ export function createStore(deps: StoreDeps = {}): Store {
       purge()
       persist()
     },
-    todayScores() {
+    todayScores(category) {
       if (purge()) persist()
-      return scores.map((s) => ({ ...s }))
+      return scores.filter(s => category === undefined || scoreCategory(s) === category).slice(0, MAX_SCORES).map(s => ({ ...s }))
     },
     clearScores() {
       scores = []

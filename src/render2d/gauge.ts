@@ -7,7 +7,7 @@ import { fade, fill, KAOLIN, line, mix, NIGHT, type G } from './paint'
 
 const { lightMs, echoMs, overloadMs } = defaultConfig.charge
 /** Demi-longueur et demi-hauteur, en centimètres avant mise à l'échelle. */
-const W = 122, H = 15
+const W = 128, H = 19
 const AT = (echoMs / overloadMs) * 2 - 1, TAP = (lightMs / overloadMs) * 2 - 1
 
 const shapes = () => {
@@ -49,7 +49,7 @@ export class Gauge {
     this.t += dt
     this.kept.update(p, dt)
     const charging = p.phase === 'charging', stunned = p.phase === 'stunned', keep = !charging && !stunned && this.kept.ms > 0
-    const show = (charging && p.phaseMs > 60) || stunned || keep
+    const show = charging || stunned || keep
     this.alpha = damp(this.alpha, show ? 1 : 0, show ? 26 : 14, dt)
     if (charging) {
       this.mode = 'charge'
@@ -74,7 +74,8 @@ export class Gauge {
     g.globalAlpha = this.alpha
     if (!calm && over > 0) g.translate(Math.sin(t * 90) * 3.4 * over * over, Math.sin(t * 71) * 2 * over * over)
     fill(g, s.plate, NIGHT)
-    line(g, s.plate, over > 0.55 ? '#ff5b3a' : fade(KAOLIN, 0.9), 3)
+    line(g, s.plate, NIGHT, 10)
+    line(g, s.plate, over > 0.55 ? '#ff5b3a' : KAOLIN, 4)
     fill(g, s.track, '#33504d')
     if (!stun) fill(g, s.risk, '#e8a13c')
     const bar = new Path2D()
@@ -83,7 +84,7 @@ export class Gauge {
       const h = H * this.kept.time
       for (let x = -W; x < -W + W * 2 * v - 2; x += 15) bar.rect(x, -h, Math.min(10, -W + W * 2 * v - x), h * 2)
     } else bar.rect(-W, -H, W * 2 * v, H * 2)
-    fill(g, bar, stun ? '#8d8a80' : over > 0 ? mix(team, '#fff0b8', 0.35 + 0.25 * Math.sin(t * 18)) : team)
+    fill(g, bar, stun ? '#8d8a80' : over > 0 ? mix(team, '#fff0b8', 0.35 + (calm ? 0 : 0.25 * Math.sin(t * 18))) : mix(team, KAOLIN, .2))
     if (stun) {
       const z = new Path2D()
       for (let x = -W; x < -W + W * 2 * v - 12; x += 18) {

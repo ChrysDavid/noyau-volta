@@ -10,7 +10,7 @@ const t = useI18n()
 const el = ref<HTMLElement>()
 let from: Element | null = null
 
-const FOCUS = 'button:not(:disabled), input:not(:disabled), [tabindex="0"]'
+const FOCUS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]'
 // Écoute globale : si le bouton focalisé disparaît, le focus tombe sur la page et Échap doit marcher quand même
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') return emit('close')

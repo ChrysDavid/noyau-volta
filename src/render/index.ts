@@ -5,7 +5,6 @@ import { loadTexture } from './assets'
 import { Champion } from './champion'
 import { Core } from './core'
 import { beats } from './cue'
-import { digitAtlas } from './digits'
 import { Director, type CueName, type Insets } from './director'
 import { EchoRing } from './echo'
 import { Effects } from './effects'
@@ -82,8 +81,7 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
   const hull = new Hull(shared)
   let detail: Texture | null = null
   const core = new Core(shared)
-  const digits = digitAtlas()
-  const echo = new EchoRing(shared, digits)
+  const echo = new EchoRing(shared)
   const particles = new Particles(shared)
   const champions = [new Champion(0, shared), new Champion(1, shared)] as const
   const gauges = [new Gauge(0, shared), new Gauge(1, shared)] as const
@@ -374,7 +372,6 @@ export function createRenderer(canvas: HTMLCanvasElement): ArenaRenderer {
       if (stage) disposeStage(stage)
       stage = null
       for (const x of [...champions, referee, ...gauges, ...shields, core, lane, hull, gates, echo, particles, sky, post, water]) x?.dispose()
-      digits.dispose()
       detail?.dispose()
       sun.dispose()
       gl.dispose()
