@@ -69,7 +69,7 @@ export const en: Messages = {
     drift: 'Too passive, the core drifts',
     roundWon: (team) => `Round to ${team}`,
     roundNull: 'No winner',
-    reason: { edge: 'Rival edge reached', time: 'Ahead on time', overtime: 'Ahead in overtime', null: 'Nobody ahead' },
+    reason: { edge: 'The core reached an edge of the track', time: 'Ahead on time', overtime: 'Ahead in overtime', null: 'Nobody ahead' },
     decider: 'Deciding round',
     canWin: (team: string) => `${team} can finish it`,
     youCanWin: 'One more round and you win',

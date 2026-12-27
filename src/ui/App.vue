@@ -665,4 +665,16 @@ nav .btn.learn-link { border: 1px solid var(--core); color: var(--core); font-we
   .modes .btn { min-height: 56px; }
   nav .btn { min-height: 44px; }
 }
+/* Petites fenêtres paysage : les trois actions doivent rester atteignables.
+   Les tailles intrinsèques des trois cartes dépassaient 568 px en français. */
+@media (max-height: 460px) and (max-width: 760px) {
+  .modes, .stand .modes { width: 100%; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); }
+  .stand .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modes .btn, .modes .btn:first-child, .modes .btn:last-child, .stand .modes .btn {
+    min-width: 0; width: 100%; justify-self: stretch; padding-inline: .65em;
+  }
+  .modes .road { flex-wrap: wrap; gap: .25em; }
+  .modes .road :deep(.steps9) { font-size: .85em; }
+  nav .btn.quiet { padding-inline: .55em; }
+}
 </style>
