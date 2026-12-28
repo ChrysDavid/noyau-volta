@@ -1,13 +1,30 @@
-# Processus JetBrains
+# JetBrains development workflow / Processus JetBrains
 
-WebStorm sert à lancer, déboguer et contrôler le projet. Ouvrir le dossier `noyau-volta`.
+## Documented project evidence
 
-- **Lancer** : configurations partagées dans `.run` (jeu, tests, build, production, tests navigateur).
-- **Déboguer** : lancer « 1 Jeu (dev) », puis « Debug du jeu », avec un point d'arrêt dans `src/game/core/index.ts`, fonction `step`.
-- **Contrôler** : inspection du code avant chaque jalon, WebStorm fermé :
-  `E:\JetBrains\WebStorm\bin\inspect.bat <projet> <projet>\.idea\inspectionProfiles\Project_Default.xml <sortie> -d <projet>\src -v1`
-- **Junie dans Air** : lots de revue indépendante, un à la fois, avec les quotas de l'abonnement. Aucune recharge de crédits.
+- The project's dated [WEBSTORM-001 report](reports/WEBSTORM-001.md) records a full source inspection with WebStorm 2026.3.2 on 25 December 2026 using the checked-in inspection profile. The report lists 133 findings reviewed by type; no game defect was identified by that pass and no code correction was claimed.
+- The repository contains the shared `.run/` configurations for development, unit tests, production build, production preview, browser tests and JavaScript debugging, and `.idea/inspectionProfiles/Project_Default.xml`.
+- [AI workflow notes](AI_WORKFLOW.md) record independent development assistance and mention that the Junie review task JB-001 was launched. No completed Junie report or contribution is available; this document does not claim one.
+- These files document the inspection and configuration work. They do not by themselves establish that a particular code edit was performed inside the IDE.
 
-## Lot JB-001, à donner à Junie
+## Reproduce the inspection, run and debug
 
-> Lis AGENTS.md puis exécute le lot JB-001. Fais un audit indépendant de src/storage, src/pwa et src/audio, dont tu n'es pas l'auteur. Compare-les à src/contracts/index.ts, src/contracts/config.ts et src/app/session.ts. Cherche les vrais bugs : sauvegarde perdue ou abîmée, changement de jour, stockage plein, mise à jour pendant un match, cache incomplet annoncé prêt, son qui reste bloqué, son avant un geste, nœuds audio non libérés. Pour chaque bug, écris d'abord un test qui échoue dans tests/unit/review-services et lance-le. Écris uniquement dans tests/unit/review-services et docs/reports/JB-001.md. Ne corrige pas le code source. Aucune commande git.
+1. Open the cloned `noyau-volta` project in WebStorm with a compatible Node.js interpreter.
+2. Run `npm ci` in the project terminal.
+3. Choose a shared run configuration: **1 Jeu (dev)**, **2 Tests unitaires**, **3 Build**, **4 Jeu (production)** or **5 Tests navigateur**. For the production preview, build first. Browser tests need Playwright Chromium.
+4. Debug the real game by launching the dev configuration, then **Debug du jeu** with a breakpoint in the `step` function of `src/game/core/index.ts`.
+5. Inspect the source with the project inspection profile, or run the installed WebStorm CLI's inspect launcher (substitute the real installation path):
+
+```text
+<WEBSTORM_INSTALL>/bin/inspect <PROJECT_DIR> <PROJECT_DIR>/.idea/inspectionProfiles/Project_Default.xml <REPORT_OUTPUT_DIR> -d <PROJECT_DIR>/src -v1
+```
+
+On Windows, use `inspect.bat`. The local report-output path is not tracked.
+
+## Future independent review (JB-001)
+
+The planned scope was to independently audit `src/storage`, `src/pwa` and `src/audio` for real edge cases (damaged save data, daily expiry, storage quotas, cache readiness and activation during a match, and audio unlock/lifecycle). The intended workflow was to reproduce each issue with a failing test before changing source. This is an uncompleted review plan, not a statement of finished work.
+
+---
+
+**FR :** l'inspection WebStorm du 25 décembre est documentée dans le rapport WEBSTORM-001. Les configurations partagées permettent de relancer, déboguer et inspecter le projet. Aucun résultat Junie n'étant disponible, aucun travail terminé avec Junie n'est revendiqué.

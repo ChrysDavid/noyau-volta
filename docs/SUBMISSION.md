@@ -1,94 +1,36 @@
-# Noyau Volta — Contest Submission (Event Mini Game)
+# Noyau Volta — Event Mini Game
 
-## Overview
+**Entrant:** Chrys David Brou.  
+**Category:** Event Mini Game.  
+**Demo:** https://noyau-volta.onrender.com  
+**Code:** https://github.com/ChrysDavid/noyau-volta
 
-**Noyau Volta** (`noyau-volta`, v0.1.0) is a two-button 3D web duel built for the **Event Mini Game** category by **Chrys David Brou**. Two champions—Earth (left) and Water (right)—face off across a competition pirogue on the Black Volta, pushing a glowing energy core along a normalized track (`[-1, 1]`) until one player drives it to the opposite edge or leads when time expires.
+## What it does
 
-Freely inspired by a Siti tale from Vonkoro, Côte d'Ivoire (with a fictional world, champions, core, and sport), the game is designed for fast, legible stand play: first to 2 rounds, 25-second rounds, 6-second sudden-lead overtime, and a two-consecutive-null-round draw cap to keep booth turnover quick. It supports solo play across a 9-challenge ladder (3 arenas, 3 bot profiles, 5 levels) and local 2-player duels on a single keyboard or touch screen, with bilingual French/English UI and PWA offline architecture.
+Noyau Volta is a two-button arcade duel set on a fictional competition pirogue, loosely inspired by a Siti tale from Vonkoro, Côte d'Ivoire. Two rivals battle over land and water by pushing an energy core along a shared track. A long charge creates a delayed echo; a timed parry can send it back, and a feint disrupts an opponent's timing. Holding too long causes overload, so timing and strategy matter more than button mashing.
 
-- **Live demo:** https://noyau-volta.onrender.com
-- **Repository:** `https://github.com/ChrysDavid/noyau-volta` (private; access for the jury: `TO CONFIRM`)
-- **Demo video URL:** `TO CONFIRM`
-- **Final human playtest / booth deployment results:** `TO CONFIRM` (no real-world player sessions recorded yet)
+Players can practise all three actions in a tutorial, take on a nine-challenge solo path or play head-to-head on the same screen. Booth mode supports rapid repeatable matches and a daily local leaderboard. The three Ivorian-inspired arenas are rendered in WebGL 3D and Canvas 2D. The same game rules drive both. English and French, remappable physical keys, touchscreen controls and reduced-motion settings are built in.
 
----
+## Methodology
 
-## 1. Technical Implementation & JetBrains Usage
+**Problem.** An event booth needs a mini game that spectators can understand quickly, that turns over matches predictably, and that still works when venue Wi-Fi or graphics support is unreliable.
 
-### Architecture & Engineering
-- **Stack:** Vue 3 (`^3.5.48`), strict TypeScript (`^6.0.3`), Vite (`^8.4.6`), Three.js (`^0.188.0`), `vite-plugin-pwa` (`^2.0.0`), `workbox-window` (`^7.4.1`), Vitest (`^5.1.2`), and Playwright (`^1.66.1`).
-- **Pure deterministic 60 Hz engine (`src/game/core/index.ts`):** Custom fixed-timestep simulation with zero DOM, clock, or `Math.random` calls. All thresholds are evaluated in integer ticks (250 ms light, 1500 ms echo, 2500 ms overload, 300 ms parry window, 900 ms reversed echo) with exact exponential damping (`damping = 3.2`). Both players are resolved symmetrically on every tick without priority order; mirrored inputs produce exact mirrored states.
-- **Fair, seeded AI opponents (`src/game/bots/index.ts`):** Deterministic Mulberry32 PRNG bots that observe only public `GameState` through a delayed ring buffer (300 ms reaction delay at level 1 down to 200 ms at level 5) with non-zero timing error. Three distinct profiles (`aggressive`, `defensive`, `echo-master`) were tuned and verified via deterministic match simulations:
-  - Simulated against the nine challenges (120 matches each), an average player wins 96% on the first and 39% on the last, falling steadily.
-  - Repeating long charges without ever parrying wins 61% on challenge 1, 21% on challenge 6 and 0% on challenge 9.
-  - Eight play styles against each other (120 matches per pair): the four main styles that parry win 36–64% against one another; every style that never parries loses to them or only draws level.
-  - These numbers come from simulated players, not from real people.
-- **Hardware-agnostic input (`src/input/index.ts`):** Uses physical `KeyboardEvent.code` bindings (AZERTY/QWERTY independent; defaults `KeyA/KeyS` and `KeyK/KeyL`), filters key repeat and text inputs, and handles Pointer Events with per-button `pointerId` capture plus clean `chargeCancel` on `blur`, `visibilitychange`, `pointercancel`, and `lostpointercapture`.
-- **100% synthesized WebAudio (`src/audio/index.ts`):** Zero external audio files or third-party sound licenses. Unlocked strictly inside a user gesture; provides stereo-panned continuous charge feedback, accelerating echo ticks, per-arena ambience, and an output compressor, capped at 32 simultaneous one-shot voices (`MAX_VOICES`). *Real browser listening and audio mix verification: `TO CONFIRM`.*
-- **Resilient storage & PWA (`src/storage/index.ts`, `src/pwa/`):** Field-by-field validated `localStorage` (`noyau-volta:save:v1`) with in-memory fallback, sanitized 12-character aliases, and a local daily top-20 leaderboard that purges previous days automatically. Workbox precaching writes a `precache-manifest.json` checked by `verifyCache()` so offline readiness is only reported when cached assets match. Update activation (`SKIP_WAITING`) is deferred between matches. *Real Service Worker, offline gameplay, install prompt, and iOS testing on `vite preview`: `TO CONFIRM`.*
-- **Playable tutorial (`src/game/tutorial`):** Three short lessons (push, echo, parry) run on the real engine, with hints after a miss and a skip button.
-- **Automatic Canvas 2D fallback (`src/app/renderer.ts`, `src/render2d`):** If WebGL 2 is missing, the 3D scene fails to load, the graphics context is lost for more than 1.5 s, or frames stay slow in auto quality, the same match continues in a fully drawn 2D version. Rules, bots and scores are identical because the engine never depends on the renderer.
-- **Verification & quality assurance:**
-  - Independent cross-audit (`docs/reports/REVIEW-001.md`) identified 0 P0/P1 issues and 5 P2 discrepancies proven by unit tests (1 kept by design with clarified rules, 4 fixed).
-  - Automated tests on 25 December 2026: 166 unit tests and 15 browser tests pass (`docs/reports/FINAL-001.md`).
-  - Scripted production-build runs in Chromium 1243 on Intel Iris Xe (`docs/reports/ART-001.md`): full solo matches (including pause, resume, rematch), full local duels, settings persistence/reset, and panel navigation completed with zero console errors at `1920×1080` (keyboard) and `844×390` (simulated touch). Production `dist` bundle weighs 6 MB.
-  - Browser checks on a production build (`docs/reports/QA-001.md`): offline play with the server stopped, simulated four-finger touch, 20 chained matches, several screen sizes. All defects rated P2 or higher were fixed, and the last full pass found none (`docs/reports/QA-003.md`).
-  - *Not tested yet (`TO CONFIRM`):* real phones, Safari, Firefox, and sound listened to by a person.
+**Approach.** Start with a deterministic, symmetric two-action engine: hold/release and parry/feint. A delayed echo creates anticipation, rewarding both timing and reading the rival. A first-to-two format, 25-second rounds, a short overtime and a draw cap make matches brief. The tutorial uses the real game engine instead of a static instruction screen. A solo bot path supports practice; local duels support social play without a network or accounts.
 
-### JetBrains & Development Workflow
-- **WebStorm 2026.3.2** is installed and activated by Chrys David for running, debugging, and inspecting the repository (`docs/AI_WORKFLOW.md`, `docs/JETBRAINS.md`).
-- Six shared JetBrains run/debug configurations are committed in `.run/`: `1 Jeu (dev)`, `2 Tests unitaires`, `3 Build`, `4 Jeu (production)`, `5 Tests navigateur`, and `Debug du jeu` (configured for live debugging with breakpoints in `src/game/core/index.ts`, `step`).
-- A full WebStorm inspection of `src` was run on 25 December 2026 (`inspect.bat`, project profile): 133 remarks, reviewed by type, none pointing to a defect in the shipped game (`docs/reports/WEBSTORM-001.md`).
-- **Junie in Air (AI Ultimate subscription):** Independent audit task `JB-001` (auditing `src/storage`, `src/pwa`, and `src/audio` against `src/contracts` and `src/app/session.ts` with failing-first unit tests in `tests/unit/review-services`) was launched by Chrys David. *Final `JB-001` report and findings: `TO CONFIRM`.*
-- **Transparency on other tools used (`docs/AI_WORKFLOW.md`):** Parts of the codebase were also developed using Claude Code 2.1.353 (Claude Opus 5.6) and Antigravity CLI 1.6.4 (Gemini Neon High and Claude Sonnet 5.5 High).
+**Implementation.** Vue 3 and strict TypeScript orchestrate the UI, input, 60 Hz simulation, seeded bots, Web Audio and rendering. Three.js handles the 3D world; a Canvas 2D renderer shares the engine and can take over when WebGL is unavailable or fails. Vite and a Workbox service worker deliver the game as an offline-ready PWA. Local score and settings storage stay in the browser. Models, textures, icons and procedural sounds are created for the game; bundled fonts and open-source dependencies retain their own licenses.
 
----
+**Tool evidence.** The repository includes WebStorm run/debug profiles and a checked-in inspection profile. The dated [WEBSTORM-001 report](reports/WEBSTORM-001.md) documents a source inspection on 25 December 2026 with WebStorm 2026.3.2, reviewing 133 findings. See [JetBrains workflow](JETBRAINS.md) and [AI workflow notes](AI_WORKFLOW.md). No completed Junie output is documented. This report records only the evidenced inspection and configuration work, not an unverified claim about code authorship within an IDE.
 
-## 2. Design
+**Validate.** The deterministic engine and subsystems have automated unit tests, and browser tests cover flows such as tutorial, duels, offline cache, small screens, and booth behaviour. The 25 December report recorded 166 passing unit tests and 15 passing browser tests on that version. Targeted subsequent verification of the 28 December version covered a complete 3D duel using software WebGL 2, all three 3D arenas, a complete 2D duel, the booth/result display, the 2D fallback and small-screen layout. Software rendering checks establish that the scene draws, not physical-device performance. See the [QA reports](reports/) and run the current automated tests using the [README](../README.md). Human playtest, physical phone/GPU, Safari and Firefox results are not claimed.
 
-- **Visual direction (`docs/reports/ART-001.md`):**
-  - All 3D models, textures, skies, and icons (champions, referee, "seed-turbine" core, competition pirogue, Vonkoro scenery, icons) are original creations generated via project scripts (`src/art/blender`, `src/art/icon`).
-  - A single bright light source—the energy core—anchors visual focus and carries over as the primary action accent across UI screens.
-  - **Accessible visual encoding:** Earth and Water champions are differentiated by silhouette, material, side, and chevron direction—never by color alone. The identity motif uses an offset contour that visually mirrors the delayed Echo mechanic.
-  - **In-world readability:** Diegetic/HUD gauges mark the Echo arming threshold and overload danger zone; active Echoes appear as a ghost ring with a numeric countdown and directional chevrons.
-- **Typography & localization:** Uses **Anybody** and **Atkinson Hyperlegible Next** (SIL OFL 1.1) with full French and English localization (`src/i18n`, shared keys enforced by TypeScript).
-- **Accessibility & controls:** Honors `prefers-reduced-motion` (also disabling camera shake by default), exposes quality (`auto`, `low`, `medium`, `high`), volume/mute, camera-shake, and physical key-remapping settings, and includes portrait-to-landscape prompts and WebGL failure fallbacks.
-- **Three finished arenas:** Vonkoro by day, Grand-Bassam at sunset and the Ébrié lagoon at night each have their own scenery, in both 3D and 2D.
-- **Story and staging:** a skippable introduction, a hyena referee who opens rounds and names the winner, and expressive champions.
-- **Event screens:** daily leaderboard, booth mode that returns to the welcome screen by itself, and an offline status panel.
-- **Measured on one laptop (Intel Iris Xe):** 3D stays under 250k triangles with 49–59 draw calls at 1080p in medium quality. The 2D version without WebGL, at 1280×720, runs at 52–60 fps depending on the arena; with the processor slowed four times it drops to 5–29 fps. In the final check, 3D ran at 60 fps at 1080p.
+**Why it matters.** Two actions, short matches, one shared screen, local scoring and offline readiness reduce booth setup and queue friction. The echo mechanic gives the simple controls a distinctive tactical rhythm and the original Ivorian-inspired setting adds a cultural identity without recreating existing game content.
 
----
+## Judge instructions
 
-## 3. Impact
+Play the live demo in a modern browser, choose English in Settings if needed, and run through the tutorial and a complete duel. Play in 2D by appending `?render=2d` to the URL. To test offline, allow the first online load to complete and wait for the offline-ready message; disconnect, reload the page and play again. Local setup, exact commands and controls are in the [README](../README.md).
 
-- **Designed for live event booths and zero-friction play:**
-  - **2-button pick-up-and-play:** Charge + Parry/Feint allows spectators and newcomers to understand the loop within seconds, backed by a short playable tutorial (`src/game/tutorial`).
-  - **Predictable match length:** 25-second rounds, 6-second sudden-lead overtime, and a 2-null-round draw cap prevent stalls and keep booth queues moving.
-  - **Resilient offline-first event deployment:** Designed as an installable PWA with synthesized WebAudio and local daily leaderboards (auto-purged each day, sanitized 12-char aliases), requiring no backend servers, accounts, or paid third-party services—ideal for venues with unreliable Wi-Fi. *Tried in a real venue: `TO CONFIRM`.*
-  - **Zero third-party asset risk:** Original scripted 3D art, procedural WebAudio, SIL OFL 1.1 fonts, and MIT runtime libraries (`three`, `vue`).
-- **Cultural representation:** Draws original inspiration from a Siti tale of Vonkoro and Ivorian waterside settings (Vonkoro, Grand-Bassam, Ébrié), bringing a distinct, grounded cultural lens to an arcade duel format.
-- **Measured audience reach / player feedback / event turnout:** `TO CONFIRM` (no public event or external playtest conducted yet).
+## Submission status
 
----
+This document is the English project description and methodology. The project repository must be public and contain its open-source license at submission. The final demonstration video link belongs on the submission form after review and publication. Official contest requirements: https://cloud9.devpost.com/rules.
 
-## 4. Idea
-
-- **The Echo twist on tug-of-war:** Classic two-button tug-of-war games often degrade into pure button mashing. Noyau Volta solves this with a risk-reward **charge-and-echo** loop:
-  - Short taps deal minimal travel (`0.04`; in simulation, mashing wins under 2% from level 3).
-  - Holding `1500–2500 ms` unleashes a full push (`0.42`) **and** schedules a delayed **Echo** (`1500 ms` later, `45%` strength)—while holding past `2500 ms` triggers an overload stun (`1 s`).
-  - Only one Echo can exist at a time, turning timing and tempo into a mind game.
-  - **Parry & Feint on the second button:** Parrying only counters an incoming Echo aimed at you, and sends it back stronger after `900 ms`; its creator can still parry it away. The moment follows a three-beat rhythm, seen and heard, with the press on the third beat. Pressed mid-charge, the button parries if an Echo is coming and feints otherwise; either way, 60% of the charge time is kept if you charge again quickly.
-  - **Anti-passivity drift:** Waiting more than `3 s` without charging introduces gentle drift (`0.05/s`) toward your own edge, preventing turtling while canceling out if both players stall.
-- **Unified solo & social modes:** The same 2-button rules scale smoothly from a 9-challenge solo ladder against distinct AI archetypes (`aggressive`, `defensive`, `echo-master`) to shared-screen local duels and daily score chasing (`500` pts/round won, `200` pts/reversed echo, `10` pts/second saved, `+25%` per bot level above 1).
-
----
-
-## 5. Presentation
-
-- **Immediate playability & clear framing:** Launch screen leads directly into Quick Play, the 9-challenge solo path, or local Duel mode with arena selection, clear score/timer HUD, instant Rematch, and live 3D menu ambiance.
-- **Learning by playing:** The tutorial runs the actual game engine rather than images or video, so it always matches the real rules.
-- **Submission media & documentation:**
-  - Structured technical documentation (`docs/ARCHITECTURE.md`, `docs/GAME_RULES.md`, `docs/DECISIONS.md`, `docs/ASSET_LICENSES.md`, `docs/JETBRAINS.md`, and per-lot verification reports in `docs/reports/`).
-  - Timed sub-3-minute demo video shooting script ready in `docs/VIDEO_SCRIPT.md`.
-  - *Final recorded video and final screenshots:* `TO CONFIRM`.
+No results from a real audience or event deployment are presented as established facts.
